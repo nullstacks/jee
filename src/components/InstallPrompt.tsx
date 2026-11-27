@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useInstall } from "../lib/install";
 import { CheckIcon, DownloadIcon, XIcon } from "./icons";
 import { Button } from "./ui";
@@ -39,6 +40,7 @@ const INSTRUCTIONS: Record<string, { title: string; steps: string[] }> = {
 export function InstallControl() {
   const { state, justInstalled } = useInstall();
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
 
   if (state.kind === "installed") {
     return (
@@ -67,7 +69,7 @@ export function InstallControl() {
         Install
       </Button>
       {open && state.kind === "manual" ? (
-        <InstallSheet browser={state.browser} onClose={() => setOpen(false)} />
+        <InstallSheet browser={state.browser} onClose={close} />
       ) : null}
     </>
   );
@@ -87,6 +89,7 @@ function InstallSheet({
   /* Escape closes; focus lands on the panel so a keyboard reader is not left
      behind the overlay. */
   useEffect(() => {
+    const trigger = document.activeElement;
     closeBtn.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -111,10 +114,11 @@ function InstallSheet({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="sheet-backdrop" onClick={onClose} role="presentation">
       <div
         className="sheet"
@@ -154,6 +158,7 @@ function InstallSheet({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

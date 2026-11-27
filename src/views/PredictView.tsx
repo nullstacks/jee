@@ -4,6 +4,7 @@ import {
   QUOTAS,
   SEATS,
   TYPES,
+  keyOf,
   predict,
   type Chance,
   type PredictHit,
@@ -12,14 +13,16 @@ import {
 import { DEGREES, ROW_COUNT, YEARS_DESC, lastRoundOf, rowsForRound, roundsOf } from "../lib/dataset";
 import { fm, plural } from "../lib/format";
 import { navigate } from "../lib/hooks";
-import { usePredictState } from "../lib/predict-query";
+import { PREDICT_DEFAULTS, usePredictState } from "../lib/predict-query";
 import {
-  AlertIcon,
   CheckIcon,
+  ChevronDownIcon,
+  InfoIcon,
   LayersIcon,
   LinkIcon,
   ResetIcon,
   SearchIcon,
+  SortIcon,
   SparkIcon,
 } from "../components/icons";
 import {
@@ -30,6 +33,7 @@ import {
   Chip,
   EmptyState,
   Field,
+  JumpButton,
   PageHead,
   SearchInput,
   Select,
@@ -94,46 +98,36 @@ export function PredictView({ favourites, arg }: ViewProps) {
     });
   }, [rows, params, deferredQuery, types]);
 
+  const hasRank = params.rank > 0;
   const visible = useMemo(
-    () => result.results.filter((r) => chances.has(r.chance)),
-    [result.results, chances],
+    () => hasRank ? result.results.filter((r) => chances.has(r.chance)) : result.results,
+    [result.results, chances, hasRank],
   );
 
   const shownRows = visible.slice(0, shown);
   const hasResults = visible.length > 0;
-    /* "Nothing closed near your rank" and "your search matched nothing" are
-     different problems with different fixes, so the empty state names the
-     one that actually happened. */
-  const emptyReason = useMemo((): { title: string; body: string; action: "reset" | "clearSearch" } => {
-    const terms = deferredQuery.trim();
-    if (terms && result.counts.all > 0) {
-      return {
-        title: "No seat matches \u201c" + terms + "\u201d",
-        body:
-          "There are " + fm(result.counts.all) + " seats at your rank under these filters, " +
-          "but none of their institute or branch names contain that text.",
-        action: "clearSearch",
-      };
-    }
-    if (terms && result.counts.all === 0) {
-      return {
-        title: "Nothing at that rank, and nothing matching \u201c" + terms + "\u201d",
-        body:
-          "No seat in the " + params.year + " round " + params.round + " " + params.seat +
-          " pool closed within 15% of rank " + fm(params.rank) +
-          ". Widen the category, quota or year first, then search.",
-        action: "reset",
-      };
-    }
-    return {
-      title: "No seat closed near that rank in round " + params.round,
-      body:
-        "Nothing in the " + params.year + " " + params.seat + " pool closed within 15% of rank " +
-        fm(params.rank) + " by round " + params.round +
-        ". Later rounds admit further down the list, so try the final round, or another category or year.",
-      action: "reset",
-    };
-  }, [deferredQuery, result.counts.all, params.year, params.seat, params.rank, params.round]);
+  const activeRefinements = [
+    params.gender !== PREDICT_DEFAULTS.gender,
+    Boolean(params.quota),
+    Boolean(params.deg),
+    params.sort !== PREDICT_DEFAULTS.sort,
+    Boolean(params.query.trim()),
+    types.size !== TYPES.length,
+    chances.size !== PREDICT_DEFAULTS.chances.length,
+  ].filter(Boolean).length;
+
+  let emptyTitle = hasRank ? "No seats near rank " + fm(params.rank) : "No seats match these filters";
+  let emptyBody = "Try a later round or adjust your category, quota or year.";
+  let emptyAction = <Button variant="secondary" onClick={() => { reset(); setShown(PAGE); }}>Reset filters</Button>;
+  if (result.results.length) {
+    emptyTitle = "No matches in the selected chance bands";
+    emptyBody = "Show all chance bands to see the seats that match your other filters.";
+    emptyAction = <Button variant="secondary" onClick={() => set("chances", PREDICT_DEFAULTS.chances)}>Show all chance bands</Button>;
+  } else if (deferredQuery.trim()) {
+    emptyTitle = "No seats match your search";
+    emptyBody = "Try another institute or branch name, or clear the search to see what your other filters return.";
+    emptyAction = <Button variant="secondary" onClick={() => set("query", "")}>Clear the search</Button>;
+  }
 
   const toggleType = (i: number) => {
     const next = new Set(params.types);
@@ -171,13 +165,13 @@ export function PredictView({ favourites, arg }: ViewProps) {
     <div className="shell view view-predict">
       <PageHead
         eyebrow={<><SparkIcon size={13} /> {YEARS_DESC.length} years · every round</>}
-        title="Which seat is still open at your rank"
-        lede="JoSAA closing ranks from 2020 to 2026, round by round. Each later round admits candidates further down the list, so the closing rank grows: a seat that was out of reach in round 1 can be open by the final round."
+        title="Seat predictor"
+        lede="Compare your rank with past JoSAA cut-offs by category, year and round."
       />
 
       <Card className="filter-card">
         <div className="filter-head">
-          <span className="filter-head-title">Your seat</span>
+          <h2 className="filter-head-title">Rank and round</h2>
           <div className="filter-head-actions">
             <button type="button" className="filter-reset" onClick={copyLink}>
               {copied ? <CheckIcon size={13} /> : <LinkIcon size={13} />}
@@ -189,8 +183,8 @@ export function PredictView({ favourites, arg }: ViewProps) {
           </div>
         </div>
 
-        <div className="filter-grid">
-          <Field label="Your rank" hint="JoSAA All-India rank" htmlFor="rank-input">
+        <div className="filter-grid filter-grid-primary">
+          <Field label="Your rank" htmlFor="rank-input">
             <input
               id="rank-input"
               className="input input-rank num"
@@ -218,33 +212,6 @@ export function PredictView({ favourites, arg }: ViewProps) {
             </Select>
           </Field>
 
-          <Field label="Gender pool" htmlFor="gender-select">
-            <Select
-              id="gender-select"
-              value={params.gender}
-              onChange={(e) => set("gender", Number(e.target.value))}
-            >
-              <option value={0}>Gender-neutral</option>
-              <option value={1}>Female-only</option>
-              <option value={-1}>Both</option>
-            </Select>
-          </Field>
-
-          <Field label="Quota" htmlFor="quota-select">
-            <Select
-              id="quota-select"
-              value={params.quota}
-              onChange={(e) => set("quota", e.target.value)}
-            >
-              <option value="">Any quota (best of each)</option>
-              {QUOTAS.map((q) => (
-                <option key={q} value={q}>
-                  {q} — {QUOTA_LONG[q]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
           <Field label="Year" htmlFor="year-select">
             <Select
               id="year-select"
@@ -254,45 +221,9 @@ export function PredictView({ favourites, arg }: ViewProps) {
               {YEARS_DESC.map((y) => (
                 <option key={y} value={y}>
                   {y}
-                  {y === YEARS_DESC[0] ? " — latest" : ""}
                 </option>
               ))}
             </Select>
-          </Field>
-
-          <Field label="Degree" htmlFor="degree-select">
-            <Select id="degree-select" value={params.deg} onChange={(e) => set("deg", e.target.value)}>
-              <option value="">Any degree</option>
-              {DEGREES.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <Field label="Sort by" htmlFor="sort-select">
-            <Select
-              id="sort-select"
-              value={params.sort}
-              onChange={(e) => set("sort", e.target.value as SortKey)}
-            >
-              {SORT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <Field label="Filter" htmlFor="query-input" wide>
-            <SearchInput
-              id="query-input"
-              label="Filter by institute or branch"
-              placeholder="kanpur, computer science, civil…"
-              value={params.query}
-              onValueChange={(v) => set("query", v)}
-            />
           </Field>
         </div>
 
@@ -317,65 +248,115 @@ export function PredictView({ favourites, arg }: ViewProps) {
           </span>
         </div>
 
-        <div className="filter-row">
-          <span className="filter-label" id="type-label">
-            Institute type
-          </span>
-          <div className="filter-chips" role="group" aria-labelledby="type-label">
-            {TYPES.map((t, i) => (
-              <Chip key={t} pressed={types.has(i)} onClick={() => toggleType(i)}>
-                {t}
-              </Chip>
-            ))}
-          </div>
-        </div>
+        <details className="predict-refinements">
+          <summary>
+            <SortIcon size={16} />
+            <span>Filters and sorting</span>
+            {activeRefinements > 0 ? <span className="num refinement-count">{activeRefinements} active</span> : null}
+            <ChevronDownIcon size={16} className="refinement-chevron" />
+          </summary>
+          <div className="filter-grid filter-grid-refine">
+            <Field label="Gender pool" htmlFor="gender-select">
+              <Select
+                id="gender-select"
+                value={params.gender}
+                onChange={(e) => set("gender", Number(e.target.value))}
+              >
+                <option value={0}>Gender-neutral</option>
+                <option value={1}>Female-only</option>
+                <option value={-1}>Both</option>
+              </Select>
+            </Field>
 
-        <div className="filter-row">
-          <span className="filter-label" id="chance-label">
-            Show
-          </span>
-          <div className="filter-chips" role="group" aria-labelledby="chance-label">
-            {(Object.keys(CHANCE_LABEL) as Chance[]).map((c) => (
-              <Chip key={c} pressed={chances.has(c)} onClick={() => toggleChance(c)}>
-                {CHANCE_LABEL[c]}
-              </Chip>
-            ))}
+            <Field label="Quota" htmlFor="quota-select">
+              <Select
+                id="quota-select"
+                value={params.quota}
+                onChange={(e) => set("quota", e.target.value)}
+              >
+                <option value="">Any quota</option>
+                {QUOTAS.map((q) => (
+                  <option key={q} value={q}>
+                    {q} — {QUOTA_LONG[q]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Degree" htmlFor="degree-select">
+              <Select id="degree-select" value={params.deg} onChange={(e) => set("deg", e.target.value)}>
+                <option value="">Any degree</option>
+                {DEGREES.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Sort by" htmlFor="sort-select">
+              <Select
+                id="sort-select"
+                value={params.sort}
+                onChange={(e) => set("sort", e.target.value as SortKey)}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Institute or branch" htmlFor="query-input" wide>
+              <SearchInput
+                id="query-input"
+                label="Filter by institute or branch"
+                placeholder="kanpur, computer science, civil…"
+                value={params.query}
+                onValueChange={(v) => set("query", v)}
+              />
+            </Field>
           </div>
-        </div>
+
+          <div className="filter-row">
+            <span className="filter-label" id="type-label">
+              Institute type
+            </span>
+            <div className="filter-chips" role="group" aria-labelledby="type-label">
+              {TYPES.map((t, i) => (
+                <Chip key={t} pressed={types.has(i)} onClick={() => toggleType(i)}>
+                  {t}
+                </Chip>
+              ))}
+            </div>
+          </div>
+
+          <div className="filter-row">
+            <span className="filter-label" id="chance-label">
+              Chance
+            </span>
+            <div className="filter-chips" role="group" aria-labelledby="chance-label">
+              {(Object.keys(CHANCE_LABEL) as Chance[]).map((c) => (
+                <Chip key={c} pressed={chances.has(c)} onClick={() => toggleChance(c)}>
+                  {CHANCE_LABEL[c]}
+                </Chip>
+              ))}
+            </div>
+          </div>
+        </details>
 
         <p className="filter-note">
-          <AlertIcon size={14} />
-          <span>
-            <strong>These are JoSAA All-India ranks, not JEE percentiles.</strong> Convert a
-            percentile on the Cut-offs tab first. “Any quota” compares you against the friendliest
-            quota pool for each seat.
-          </span>
+          <InfoIcon size={14} />
+          <span>{hasRank ? "Use your rank for the selected category." : "Enter a rank to compare your chances."} <a href="#ranks/all">Convert a percentile</a>.</span>
         </p>
+        <div className="predict-results-jump">
+          <span role="status"><strong className="num">{fm(visible.length)}</strong> matching {plural(visible.length, "seat")}</span>
+          <JumpButton target="seat-results">View results</JumpButton>
+        </div>
       </Card>
 
-      <div className="stat-row">
-        <Stat
-          label="Comfortably in"
-          hint="closed 10%+ below your rank"
-          tone="safe"
-          value={params.rank ? fm(result.counts.safe) : "—"}
-        />
-        <Stat
-          label="Around your rank"
-          hint="closed within 10% either way"
-          tone="mod"
-          value={params.rank ? fm(result.counts.mod) : "—"}
-        />
-        <Stat
-          label="Just out of reach"
-          hint="closed up to 15% above you"
-          tone="reach"
-          value={params.rank ? fm(result.counts.reach) : "—"}
-        />
-        <Stat label="Rows shown" hint="after every filter" value={fm(visible.length)} />
-      </div>
-
-      <Card flush className="results-card">
+      <Card flush className="results-card" id="seat-results" tabIndex={-1}>
         <CardHead
           title={hasResults ? "Matching seats" : "No matches"}
           note={
@@ -391,7 +372,7 @@ export function PredictView({ favourites, arg }: ViewProps) {
                 params.year +
                 " round " +
                 params.round
-              : emptyReason.title
+              : undefined
           }
           trailing={
             hasResults ? (
@@ -401,6 +382,14 @@ export function PredictView({ favourites, arg }: ViewProps) {
             ) : null
           }
         />
+
+        {hasRank && result.results.length > 0 ? (
+          <div className="stat-row result-chances" role="group" aria-label="Seats by chance before chance filters">
+            <Stat label="Safe" hint="Well within the cut-off" tone="safe" value={fm(result.counts.safe)} />
+            <Stat label="Borderline" hint="Near the cut-off" tone="mod" value={fm(result.counts.mod)} />
+            <Stat label="A stretch" hint="Just beyond the cut-off" tone="reach" value={fm(result.counts.reach)} />
+          </div>
+        ) : null}
 
         {hasResults ? (
           <>
@@ -423,14 +412,15 @@ export function PredictView({ favourites, arg }: ViewProps) {
                     <th className="col-seat">Seat</th>
                     <th className="col-num">Opening</th>
                     <th className="col-num">Closing</th>
-                    <th className="col-chance">Chance</th>
+                    {hasRank ? <th className="col-chance">Chance</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {shownRows.map((hit) => (
                     <ResultRow
-                      key={hit.row.inst + hit.row.prog + hit.row.deg + hit.row.seat}
+                      key={keyOf(hit.row)}
                       hit={hit}
+                      ranked={hasRank}
                       pinned={favourites.has(hit.row.inst)}
                       onTogglePin={favourites.toggle}
                     />
@@ -442,8 +432,9 @@ export function PredictView({ favourites, arg }: ViewProps) {
             <ul className="results-cards">
               {shownRows.map((hit) => (
                 <ResultCard
-                  key={hit.row.inst + hit.row.prog + hit.row.deg + hit.row.seat}
+                  key={keyOf(hit.row)}
                   hit={hit}
+                  ranked={hasRank}
                   pinned={favourites.has(hit.row.inst)}
                   onTogglePin={favourites.toggle}
                 />
@@ -465,20 +456,10 @@ export function PredictView({ favourites, arg }: ViewProps) {
         ) : (
           <EmptyState
             icon={<SearchIcon size={20} />}
-            title={emptyReason.title}
-            action={
-              emptyReason.action === "clearSearch" ? (
-                <Button variant="secondary" onClick={() => set("query", "")}>
-                  Clear the search
-                </Button>
-              ) : (
-                <Button variant="secondary" onClick={() => { reset(); setShown(PAGE); }}>
-                  Reset the filters
-                </Button>
-              )
-            }
+            title={emptyTitle}
+            action={emptyAction}
           >
-            {emptyReason.body}
+            {emptyBody}
           </EmptyState>
         )}
       </Card>
@@ -494,10 +475,12 @@ export function PredictView({ favourites, arg }: ViewProps) {
 
 function ResultRow({
   hit,
+  ranked,
   pinned,
   onTogglePin,
 }: {
   hit: PredictHit;
+  ranked: boolean;
   pinned: boolean;
   onTogglePin: (name: string) => void;
 }) {
@@ -536,19 +519,19 @@ function ResultRow({
       </td>
       <td className="col-num num">{row.op ? fm(row.op) : "—"}</td>
       <td className="col-num num col-closing">{fm(row.cl)}</td>
-      <td className="col-chance">
-        <Badge tone={chance}>{CHANCE_LABEL[chance]}</Badge>
-      </td>
+      {ranked ? <td className="col-chance"><Badge tone={chance}>{CHANCE_LABEL[chance]}</Badge></td> : null}
     </tr>
   );
 }
 
 function ResultCard({
   hit,
+  ranked,
   pinned,
   onTogglePin,
 }: {
   hit: PredictHit;
+  ranked: boolean;
   pinned: boolean;
   onTogglePin: (name: string) => void;
 }) {
@@ -590,7 +573,7 @@ function ResultCard({
             <b className="num">{fm(row.cl)}</b>
           </span>
         </div>
-        <Badge tone={chance}>{CHANCE_LABEL[chance]}</Badge>
+        {ranked ? <Badge tone={chance}>{CHANCE_LABEL[chance]}</Badge> : null}
       </div>
     </li>
   );

@@ -339,16 +339,16 @@ export interface Series {
    one seat type + gender pool. A year the institute did not offer the
    programme stays null so the chart shows a gap and the table shows a dash.
 
-   Pass `round` to read one round across every year (round 1 of 2020 against
-   round 1 of 2026). Leave it null to read each year's final round, which is
-   the widest cut-off and therefore the fairest year-over-year comparison. */
+   Pass `round` to compare the same numbered round across years. Callers can
+   also supply preselected rows and an explicit year axis to preserve gaps. */
 export function buildInstituteSeries(
   rows: Row[],
-  { seat, gender, metric = "cl", round = null }: {
+  { seat, gender, metric = "cl", round = null, years: comparisonYears }: {
     seat?: string | null;
     gender?: number | null;
     metric?: "cl" | "op";
     round?: number | null;
+    years?: number[];
   } = {},
 ): { years: number[]; series: Series[] } {
   const picked = rows.filter(
@@ -358,7 +358,7 @@ export function buildInstituteSeries(
       (round == null || r.round === round),
   );
 
-  const years = [...new Set(picked.map((r) => r.year))].sort((a, b) => a - b);
+  const years = comparisonYears ?? [...new Set(picked.map((r) => r.year))].sort((a, b) => a - b);
   const byProg = new Map<string, Record<number, number>>();
   for (const r of picked) {
     let rec = byProg.get(r.prog);
@@ -368,7 +368,7 @@ export function buildInstituteSeries(
     }
     const prev = rec[r.year];
     const val = r[metric];
-    if (prev == null || val < prev) rec[r.year] = val;
+    if (val > 0 && (prev == null || val < prev)) rec[r.year] = val;
   }
 
   const series: Series[] = [...byProg.entries()].map(([label, rec]) => ({

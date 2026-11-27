@@ -50,10 +50,13 @@ export function App() {
     [],
   );
 
-  /* Every hash change is a new page as far as the reader is concerned, so
-     the scroll position resets with it. */
+  const previousView = useRef<string | undefined>(undefined);
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    // Reference tabs sit beneath the calculator and update in place.
+    if (route.view !== "ranks" || previousView.current !== "ranks") {
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
+    previousView.current = route.view;
   }, [route.view, route.arg]);
 
   const nav = { view: route.view, arg: route.arg };
@@ -67,7 +70,9 @@ export function App() {
       body = <InstitutesView arg={route.arg} favourites={favourites} progress={progress} />;
       break;
     case "institute":
-      body = <InstituteView arg={route.arg} favourites={favourites} progress={progress} />;
+      body = route.arg
+        ? <InstituteView key={route.arg} arg={route.arg} favourites={favourites} progress={progress} />
+        : <InstitutesView arg="" favourites={favourites} progress={progress} />;
       break;
     case "ranks":
       body = <RanksView arg={route.arg} favourites={favourites} progress={progress} />;
@@ -87,7 +92,14 @@ export function App() {
 
   return (
     <AnnounceProvider value={announce}>
-      <a className="skip" href="#main">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
         Skip to content
       </a>
       <Header

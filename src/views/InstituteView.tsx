@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
-import { SEATS, TYPES, buildInstituteSeries, buildSeason, type Row, type Series } from "../core";
+import { QUOTAS, QUOTA_LONG, SEATS, TYPES, buildInstituteSeries, type Row, type Series } from "../core";
 import {
   BY_SLUG,
   INSTITUTE_COUNT,
-  ROWS_BY_INST,
-  YEARS_DESC,
-  rowsForYear,
+  lastRoundOf,
+  roundsByInstitute,
   roundsOf,
 } from "../lib/dataset";
 import { fm, plural } from "../lib/format";
@@ -16,7 +15,6 @@ import {
   ArrowRightIcon,
   BuildingIcon,
   ChevronLeftIcon,
-  InfoIcon,
   SearchIcon,
   TrendIcon,
 } from "../components/icons";
@@ -26,9 +24,10 @@ import {
   CardHead,
   EmptyState,
   Field,
-  Notice,
+  JumpButton,
   SearchInput,
   Select,
+  TableScroll,
 } from "../components/ui";
 import { StarButton } from "../components/StarButton";
 import type { ViewProps } from "../App";
@@ -39,34 +38,51 @@ export function InstituteView({ arg, favourites }: ViewProps) {
   const inst = BY_SLUG.get(arg);
   const [seat, setSeat] = useState("OPEN");
   const [gender, setGender] = useState(0);
+  const [quota, setQuota] = useState("");
+  const [comparisonRound, setComparisonRound] = useState<number | null>(null);
   const [metric, setMetric] = useState<"cl" | "op">("cl");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<Set<string> | null>(null);
-  /* The season strip reads one branch across the rounds of one year. */
-  const [seasonBranch, setSeasonBranch] = useState<string | null>(null);
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>(760);
 
-  const rows = useMemo(() => (inst ? ROWS_BY_INST.get(inst.name) ?? [] : []), [inst]);
-
-  /* The season view needs every round, not just the final one. */
-  const allRoundRows = useMemo(() => {
-    if (!inst) return [];
-    const out: Row[] = [];
-    for (const year of YEARS_DESC) {
-      for (const r of rowsForYear(year)) if (r.inst === inst.name) out.push(r);
-    }
-    return out;
-  }, [inst]);
-
-  const built = useMemo(
-    () => buildInstituteSeries(rows, { seat, gender, metric }),
-    [rows, seat, gender, metric],
+  const history = useMemo(() => inst ? roundsByInstitute(inst.name) : new Map<number, Row[]>(), [inst]);
+  const years = useMemo(() => [...history.keys()].sort((a, b) => a - b), [history]);
+  const compareRounds = useMemo(
+    () => [...new Set(years.flatMap(roundsOf))].sort((a, b) => a - b),
+    [years],
+  );
+  const pool = useMemo(() => [...history.values()].flat().filter((row) => row.seat === seat && row.g === gender), [history, seat, gender]);
+  const offeredQuotas = new Set(pool.map((row) => row.q));
+  const selectedQuota = offeredQuotas.has(quota) ? quota : "";
+  const scoped = useMemo(() => selectedQuota ? pool.filter((row) => row.q === selectedQuota) : pool, [pool, selectedQuota]);
+  const normalizedQuery = query.trim().toLowerCase();
+  const branches = useMemo(
+    () => [...new Set(scoped.map((row) => row.prog))].filter((branch) => branch.toLowerCase().includes(normalizedQuery)).sort(),
+    [scoped, normalizedQuery],
   );
 
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? built.series.filter((s) => s.label.toLowerCase().includes(q)) : built.series;
-  }, [built.series, query]);
+  const comparison = useMemo(() => {
+    const byBranch = new Map<string, Map<number, Row>>();
+    for (const row of scoped) {
+      if (row.round !== (comparisonRound ?? lastRoundOf(row.year))) continue;
+      if (!row.prog.toLowerCase().includes(normalizedQuery)) continue;
+      let byYear = byBranch.get(row.prog);
+      if (!byYear) {
+        byYear = new Map();
+        byBranch.set(row.prog, byYear);
+      }
+      const existing = byYear.get(row.year);
+      if (!existing || row.cl < existing.cl) byYear.set(row.year, row);
+    }
+    return byBranch;
+  }, [scoped, comparisonRound, normalizedQuery]);
+  const built = useMemo(() => buildInstituteSeries(
+    [...comparison.values()].flatMap((byYear) => [...byYear.values()]), { metric, years },
+  ), [comparison, metric, years]);
+  const visible = useMemo(
+    () => built.series.filter((series) => series.points.some((rank) => rank != null)),
+    [built.series],
+  );
 
   /* Eight lines is the most anyone can read at once, so the chart opens with
      the eight toughest branches and the legend toggles the rest in. */
@@ -117,34 +133,17 @@ export function InstituteView({ arg, favourites }: ViewProps) {
     );
   }
 
-  const degrees = new Set(rows.map((r) => r.deg));
   const pinned = favourites.has(inst.name);
 
-  /* Every branch the institute has ever offered, for the season selector. */
-  const branches = [...new Set(allRoundRows.map((r) => r.prog))].sort();
-  const seasonLabel =
-    seasonBranch && branches.includes(seasonBranch)
-      ? seasonBranch
-      : (built.series[0]?.label ?? branches[0] ?? "");
-
-  const seasonYear = YEARS_DESC[0];
-  const season = buildSeason(allRoundRows, {
-    branch: seasonLabel,
-    seat,
-    gender,
-    year: seasonYear,
-    metric,
-  });
+  const quotaLabel = selectedQuota ? (QUOTA_LONG[selectedQuota] ?? selectedQuota) : "All quotas";
+  const poolLabel = seat + " · " + (gender ? "Female-only" : "Gender-neutral") + " · " + quotaLabel;
+  const comparisonLabel = comparisonRound == null ? "Final round of each year" : "Round " + comparisonRound + " across years";
 
   return (
     <div className="shell view view-institute">
       <div className="backline">
         <a
           href="#institutes"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("#institutes");
-          }}
         >
           <ChevronLeftIcon size={14} /> All institutes
         </a>
@@ -157,10 +156,8 @@ export function InstituteView({ arg, favourites }: ViewProps) {
             <BuildingIcon size={13} /> {TYPES[inst.type]}
           </p>
           <p className="inst-head-meta">
-            {fm(rows.length)} {plural(rows.length, "row")} across {inst.years.length}{" "}
-            {plural(inst.years.length, "year")} · {inst.programs.size}{" "}
-            {plural(inst.programs.size, "branch", "branches")}
-            {degrees.size > 1 ? " · degree title changed over time" : ""}
+            {inst.programs.size} {plural(inst.programs.size, "branch", "branches")} · {inst.years.length}{" "}
+            {plural(inst.years.length, "year")} of JoSAA cut-offs
           </p>
         </div>
         <div className="inst-head-actions">
@@ -174,13 +171,17 @@ export function InstituteView({ arg, favourites }: ViewProps) {
         </div>
       </header>
 
-      <Notice tone="accent" icon={<InfoIcon size={15} />} title="How to read this.">
-        Final round of each year, so the cut-offs are the widest of that cycle. A gap means JoSAA
-        allocated nothing for that branch under this category that year — not that the branch does
-        not exist.
-      </Notice>
-
       <Card className="inst-controls-card">
+        <div className="detail-controls-head">
+          <h2>Compare cut-offs</h2>
+          {branches.length > 0 ? (
+            <div className="section-jumps" role="group" aria-label="Institute sections">
+              <JumpButton target="institute-rounds">Round history</JumpButton>
+              <JumpButton target="institute-comparison">Compare years</JumpButton>
+              {comparison.size > 0 ? <JumpButton target="institute-table">Rank table</JumpButton> : null}
+            </div>
+          ) : null}
+        </div>
         <div className="inst-controls">
           <Field label="Category" htmlFor="det-seat">
             <Select id="det-seat" value={seat} onChange={(e) => setSeat(e.target.value)}>
@@ -201,21 +202,19 @@ export function InstituteView({ arg, favourites }: ViewProps) {
               <option value={1}>Female-only</option>
             </Select>
           </Field>
-          <Field label="Plot" htmlFor="det-metric">
-            <Select
-              id="det-metric"
-              value={metric}
-              onChange={(e) => setMetric(e.target.value as "cl" | "op")}
-            >
-              <option value="cl">Closing rank</option>
-              <option value="op">Opening rank</option>
+          <Field label="Quota" htmlFor="det-quota">
+            <Select id="det-quota" value={selectedQuota} onChange={(e) => setQuota(e.target.value)}>
+              <option value="">All quotas</option>
+              {QUOTAS.filter((code) => offeredQuotas.has(code)).map((code) => (
+                <option key={code} value={code}>{QUOTA_LONG[code]} ({code})</option>
+              ))}
             </Select>
           </Field>
           <Field label="Filter branches" htmlFor="det-query">
             <SearchInput
               id="det-query"
               label="Filter branches"
-              placeholder="computer, electrical…"
+              placeholder="e.g. Computer"
               value={query}
               onValueChange={setQuery}
             />
@@ -223,7 +222,7 @@ export function InstituteView({ arg, favourites }: ViewProps) {
         </div>
       </Card>
 
-      {built.series.length === 0 ? (
+      {pool.length === 0 ? (
         <EmptyState
           icon={<AlertIcon size={20} />}
           title={"No " + seat + " seats on record"}
@@ -232,6 +231,7 @@ export function InstituteView({ arg, favourites }: ViewProps) {
               onClick={() => {
                 setSeat("OPEN");
                 setGender(0);
+                setQuota("");
               }}
             >
               Back to OPEN, gender-neutral
@@ -241,18 +241,46 @@ export function InstituteView({ arg, favourites }: ViewProps) {
           JoSAA allocated nothing at this institute under that category and gender pool in the
           years this dataset covers.
         </EmptyState>
+      ) : branches.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<SearchIcon size={20} />}
+            title="No branch matches your search"
+            action={<Button onClick={() => setQuery("")}>Clear branch search</Button>}
+          >
+            Try another branch name or quota for this seat pool.
+          </EmptyState>
+        </Card>
       ) : (
         <>
-          <Card className="chart-card">
+          <RoundHistory rows={scoped} years={years} branches={branches} poolLabel={poolLabel} />
+
+          <Card className="chart-card" id="institute-comparison" tabIndex={-1}>
             <CardHead
-              title={(metric === "cl" ? "Closing" : "Opening") + " rank by year"}
-              note="Lower on the chart is a better rank. Hover or tap a point for exact values."
-              trailing={
-                <span className="chart-legend-key">
-                  <span>{plotted.length} of {visible.length} branches</span>
-                </span>
-              }
+              title="Compare cut-offs across years"
+              note={poolLabel}
             />
+            <div className="institute-history-controls">
+              <Field label="Round to compare" htmlFor="det-comparison-round">
+                <Select
+                  id="det-comparison-round"
+                  value={comparisonRound ?? ""}
+                  onChange={(e) => setComparisonRound(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Final round of each year</option>
+                  {compareRounds.map((round) => <option key={round} value={round}>Round {round}</option>)}
+                </Select>
+              </Field>
+              <Field label="Plot" htmlFor="det-metric">
+                <Select id="det-metric" value={metric} onChange={(e) => setMetric(e.target.value as "cl" | "op")}>
+                  <option value="cl">Closing rank</option>
+                  <option value="op">Opening rank</option>
+                </Select>
+              </Field>
+            </div>
+            <p className="institute-history-note">
+              {selectedQuota ? "Gaps mark years with no rank for this selection." : "With all quotas selected, each branch and year uses the seat with the lowest closing rank."}
+            </p>
             <div className="chart-host" ref={chartRef}>
               {plotted.length ? (
                 <CutoffChart
@@ -261,151 +289,175 @@ export function InstituteView({ arg, favourites }: ViewProps) {
                   width={Math.max(280, chartWidth)}
                   metric={metric}
                   allLabels={allLabels}
-                  ariaLabel={
-                    (metric === "cl" ? "Closing" : "Opening") +
-                    " rank by year for " +
-                    plotted.length +
-                    " branches at " +
-                    inst.name
-                  }
+                  ariaLabel={(metric === "cl" ? "Closing" : "Opening") + " ranks at " + inst.name + ", " + comparisonLabel}
                 />
               ) : (
-                <EmptyState title="No branch plotted" icon={<TrendIcon size={20} up />}>
-                  Turn a branch back on in the list below the chart.
+                <EmptyState title={visible.length ? "No branch plotted" : "No ranks for this comparison"} icon={<TrendIcon size={20} up />}>
+                  {visible.length ? "Turn a branch back on below." : "Choose another round, rank type, or seat pool."}
                 </EmptyState>
               )}
             </div>
-            <div className="legend">
-              <span className="legend-label">Branches — tap to plot</span>
-              <div className="legend-chips">
-                {visible.map((s) => (
-                  <BranchChip
-                    key={s.label}
-                    series={s}
-                    allLabels={allLabels}
-                    on={plotted.some((p) => p.label === s.label)}
-                    onClick={() => toggleBranch(s.label)}
-                  />
-                ))}
+            {visible.length > 0 ? (
+              <div className="legend">
+                <span className="legend-label">Branches to plot</span>
+                <div className="legend-chips">
+                  {visible.map((s) => (
+                    <BranchChip
+                      key={s.label}
+                      series={s}
+                      allLabels={allLabels}
+                      on={plotted.some((p) => p.label === s.label)}
+                      onClick={() => toggleBranch(s.label)}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
           </Card>
 
-          {/* Within-season movement. This is the reason round data is kept:
-              a cut-off that tightened by thousands of ranks between round 1
-              and the final round is a different story from a flat one. */}
-          {season.length > 1 ? (
-            <Card>
+          {comparison.size > 0 ? (
+            <Card flush id="institute-table" tabIndex={-1}>
               <CardHead
-                title={"Round by round — " + seasonYear}
-                note={
-                  seasonLabel +
-                  " · " +
-                  seat +
-                  " · " +
-                  (gender ? "Female-only" : "Gender-neutral") +
-                  " · " +
-                  (metric === "cl" ? "closing" : "opening") +
-                  " rank as each round was allocated"
-                }
-                trailing={
-                  <select
-                    className="round-branch-select"
-                    aria-label="Branch to follow through the rounds"
-                    value={seasonLabel}
-                    onChange={(e) => setSeasonBranch(e.target.value)}
-                  >
-                    {branches.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                }
+                title="Opening and closing ranks by year"
+                note={comparisonLabel + " · " + poolLabel}
               />
-              <SeasonStrip points={season} rounds={roundsOf(seasonYear)} />
+              <DetailTable years={years} series={built.series} rowsByBranch={comparison} showQuota={!selectedQuota} />
             </Card>
           ) : null}
-
-          <Card flush>
-            <CardHead
-              title="Every year, every branch"
-              note={
-                seat +
-                " · " +
-                (gender ? "Female-only" : "Gender-neutral") +
-                " · opening → closing at the final round, with the move against the previous year"
-              }
-            />
-            <DetailTable
-              years={built.years}
-              series={visible}
-              rows={rows}
-              seat={seat}
-              gender={gender}
-            />
-          </Card>
         </>
       )}
     </div>
   );
 }
 
-function SeasonStrip({
-  points,
-  rounds,
+function RoundHistory({
+  rows,
+  years,
+  branches,
+  poolLabel,
 }: {
-  points: { round: number; value: number; delta: number | null }[];
-  rounds: number[];
+  rows: Row[];
+  years: number[];
+  branches: string[];
+  poolLabel: string;
 }) {
-  const values = points.map((p) => p.value);
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const span = hi - lo || 1;
-  const last = points[points.length - 1];
+  const [year, setYear] = useState<number | null>(null);
+  const [branch, setBranch] = useState("");
+  const [showChanges, setShowChanges] = useState(false);
+  const selectedYear = year ?? years[years.length - 1];
+  const withRecords = new Set(rows.filter((row) => row.year === selectedYear).map((row) => row.prog));
+  const selectedBranch = branches.includes(branch) ? branch : (branches.find((entry) => withRecords.has(entry)) ?? branches[0]);
+  const shownYears = selectedYear ? [selectedYear] : [...years].reverse();
+
+  const { rankRows, quotaColumns } = useMemo(() => {
+    const byRound = new Map<string, Map<string, { row: Row; change: number | null }[]>>();
+    const previousClosing = new Map<string, number>();
+    const picked = rows.filter((row) => row.prog === selectedBranch).sort((a, b) => a.round - b.round);
+    const quotaCodes = new Set<string>();
+    for (const row of picked) {
+      quotaCodes.add(row.q);
+      const seatKey = row.year + ":" + row.q + ":" + row.deg;
+      const previous = previousClosing.get(seatKey);
+      const hit = { row, change: previous == null ? null : row.cl - previous };
+      previousClosing.set(seatKey, row.cl);
+      const key = row.year + ":" + row.round;
+      let round = byRound.get(key);
+      if (!round) {
+        round = new Map();
+        byRound.set(key, round);
+      }
+      const hits = round.get(row.q);
+      if (hits) hits.push(hit);
+      else round.set(row.q, [hit]);
+    }
+    return {
+      rankRows: byRound,
+      quotaColumns: [...quotaCodes].sort((a, b) => QUOTAS.indexOf(a) - QUOTAS.indexOf(b)),
+    };
+  }, [rows, selectedBranch]);
 
   return (
-    <div className="round-strip">
-      {rounds.map((round) => {
-        const p = points.find((x) => x.round === round);
-        if (!p) {
-          return (
-            <div key={round} className="round-strip-row" data-empty="true">
-              <span className="round-strip-label">R{round}</span>
-              <span />
-              <span />
-              <span className="round-strip-value subtle">not allocated</span>
-            </div>
-          );
+    <Card flush className="institute-rounds-card" id="institute-rounds" tabIndex={-1}>
+      <CardHead
+        title="Round history"
+        note={poolLabel}
+        trailing={
+          <Button size="sm" pressed={showChanges} aria-pressed={showChanges} onClick={() => setShowChanges((show) => !show)}>
+            Rank changes
+          </Button>
         }
-        const width = 12 + ((p.value - lo) / span) * 88;
-        return (
-          <div
-            key={round}
-            className="round-strip-row"
-            data-current={round === last.round || undefined}
-          >
-            <span className="round-strip-label">R{round}</span>
-            <span className="round-strip-value num">{fm(p.value)}</span>
-            <span className="round-strip-track">
-              <i style={{ width: width + "%" }} />
-            </span>
-            <span
-              className="round-strip-delta num"
-              data-dir={
-                p.delta == null ? undefined : p.delta > 0 ? "looser" : p.delta < 0 ? "tighter" : undefined
-              }
-            >
-              {p.delta == null ? "first" : p.delta === 0 ? "—" : (p.delta > 0 ? "▲ " : "▼ ") + fm(Math.abs(p.delta))}
-            </span>
-          </div>
-        );
-      })}
-      <p className="chart-note">
-        A larger closing rank means the cut-off opened up, so ▲ marks a round that admitted
-        candidates further down the list.
-      </p>
-    </div>
+      />
+      <div className="institute-history-controls">
+        <Field label="Year" htmlFor="det-history-year">
+          <Select id="det-history-year" value={selectedYear} onChange={(e) => {
+            setBranch(selectedBranch);
+            setYear(Number(e.target.value));
+          }}>
+            <option value={0}>All years</option>
+            {[...years].reverse().map((entry) => <option key={entry} value={entry}>{entry}</option>)}
+          </Select>
+        </Field>
+        <Field label="Branch" htmlFor="det-history-branch">
+          <Select id="det-history-branch" value={selectedBranch} onChange={(e) => setBranch(e.target.value)}>
+            {branches.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <TableScroll label={"Round history for " + selectedBranch}>
+        <table className="round-history-table" data-wide={quotaColumns.length > 2 || undefined}>
+          <caption className="sr-only">Opening and closing ranks by round and quota</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="round-history-round">Round</th>
+              {quotaColumns.map((quota) => (
+                <th key={quota} scope="col">
+                  {QUOTA_LONG[quota] ?? quota}
+                  <small>Open → Close</small>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {shownYears.map((entry) => (
+            <tbody key={entry}>
+              {!selectedYear ? (
+                <tr className="round-history-year"><th colSpan={quotaColumns.length + 1} scope="rowgroup">{entry}</th></tr>
+              ) : null}
+              {roundsOf(entry).map((round) => (
+                <tr key={round}>
+                  <th scope="row" className="round-history-round">
+                    <span className="num">{round}</span>
+                    {round === lastRoundOf(entry) ? <small className="round-history-final">Final</small> : null}
+                  </th>
+                  {quotaColumns.map((quota) => {
+                    const hits = rankRows.get(entry + ":" + round)?.get(quota);
+                    return (
+                      <td key={quota}>
+                        {hits ? hits.map(({ row, change }) => (
+                          <div key={row.deg} className="round-history-seat">
+                            {hits.length > 1 ? <small>{row.deg}</small> : null}
+                            <span className="round-history-pair num">
+                              <span className="round-history-open">
+                                <span className="sr-only">Opening rank </span>{row.op > 0 ? fm(row.op) : "—"}
+                              </span>
+                              <ArrowRightIcon size={11} />
+                              <strong><span className="sr-only">Closing rank </span>{fm(row.cl)}</strong>
+                            </span>
+                            {showChanges && change != null ? (
+                              <small className="round-history-change num">{change > 0 ? "+" : change < 0 ? "−" : ""}{fm(Math.abs(change))}</small>
+                            ) : null}
+                          </div>
+                        )) : <span className="subtle"><span aria-hidden="true">—</span><span className="sr-only">No recorded cut-off</span></span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </TableScroll>
+      {showChanges ? <p className="institute-history-note">Closing-rank change from the previous recorded round for the same seat.</p> : null}
+    </Card>
   );
 }
 
@@ -445,27 +497,14 @@ function BranchChip({
 function DetailTable({
   years,
   series,
-  rows,
-  seat,
-  gender,
+  rowsByBranch,
+  showQuota,
 }: {
   years: number[];
   series: Series[];
-  rows: Row[];
-  seat: string;
-  gender: number;
+  rowsByBranch: Map<string, Map<number, Row>>;
+  showQuota: boolean;
 }) {
-  const byProgYear = useMemo(() => {
-    const map = new Map<string, { op: number; cl: number }>();
-    for (const r of rows) {
-      if (r.seat !== seat || r.g !== gender) continue;
-      const key = r.prog + "|" + r.year;
-      const prev = map.get(key);
-      if (!prev || r.cl < prev.cl) map.set(key, { op: r.op, cl: r.cl });
-    }
-    return map;
-  }, [rows, seat, gender]);
-
   const trendFor = (s: Series) => {
     const points = s.points.map((v, i) => ({ v, i })).filter((o) => o.v != null);
     if (points.length < 2) return null;
@@ -521,14 +560,15 @@ function DetailTable({
                     {s.label}
                   </th>
                   {years.map((y) => {
-                    const hit = byProgYear.get(s.label + "|" + y);
+                    const hit = rowsByBranch.get(s.label)?.get(y);
                     return (
                       <td key={y} className="col-year num">
                         {hit ? (
                           <>
                             <span className="cell-open">{hit.op ? fm(hit.op) : "—"}</span>
                             <ArrowRightIcon size={11} className="cell-arrow" />
-                            <b>{fm(hit.cl)}</b>
+                          <b>{fm(hit.cl)}</b>
+                          {showQuota ? <small className="detail-quota">{hit.q}</small> : null}
                           </>
                         ) : (
                           <span className="cell-dash">—</span>
@@ -573,7 +613,7 @@ function DetailTable({
               </div>
               <dl className="detail-card-years">
                 {years.map((y) => {
-                  const hit = byProgYear.get(s.label + "|" + y);
+                  const hit = rowsByBranch.get(s.label)?.get(y);
                   return (
                     <div key={y}>
                       <dt>{y}</dt>
@@ -583,6 +623,7 @@ function DetailTable({
                             <span className="cell-open">{hit.op ? fm(hit.op) : "—"}</span>
                             <ArrowRightIcon size={11} className="cell-arrow" />
                             <b>{fm(hit.cl)}</b>
+                            {showQuota ? <small className="detail-quota">{hit.q}</small> : null}
                           </>
                         ) : (
                           <span className="cell-dash">—</span>

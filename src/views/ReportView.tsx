@@ -26,6 +26,7 @@ import {
   AlertIcon,
   ArrowRightIcon,
   BookIcon,
+  CheckIcon,
   ChartIcon,
   ChevronLeftIcon,
   LayersIcon,
@@ -38,6 +39,7 @@ import {
   Card,
   CardHead,
   EmptyState,
+  JumpButton,
   Notice,
   Segmented,
   useAnnounce,
@@ -103,17 +105,9 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
   return (
     <div className="shell view view-report">
       <nav className="crumbs" aria-label="Breadcrumb">
-        <a
-          href="#syllabus"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("#syllabus");
-          }}
-        >
-          <ChevronLeftIcon size={13} /> All chapters
+        <a href={"#syllabus/" + report.subject}>
+          <ChevronLeftIcon size={13} /> {SUBJECT_LABEL[report.subject]} chapters
         </a>
-        <span aria-hidden="true">/</span>
-        <span>{SUBJECT_LABEL[report.subject]}</span>
         <span aria-hidden="true">/</span>
         <span>{report.unit}</span>
       </nav>
@@ -130,12 +124,8 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
               {PRIO_LABEL[prio]} priority
             </span>
             <Badge tone="neutral" mono>
-              {recentRate(report).toFixed(1)} / year
-            </Badge>
-            <Badge tone="neutral" mono>
               {recentShare(report).toFixed(1)}% of subject
             </Badge>
-            <Badge tone="neutral">{report.unit}</Badge>
             {report.unlabelled ? <Badge tone="mod">Not hand-labelled</Badge> : null}
           </div>
         </div>
@@ -144,16 +134,21 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
             variant={done ? "primary" : "secondary"}
             size="sm"
             pressed={done}
-            icon={done ? <TrendIcon up /> : undefined}
+            icon={done ? <CheckIcon size={15} /> : undefined}
             onClick={() => {
               const now = progress.toggle(report.id);
-              announce(now ? report.chapter + " marked as closed" : report.chapter + " reopened");
+              announce(now ? report.chapter + " marked complete" : report.chapter + " marked incomplete");
             }}
           >
-            {done ? "Closed out" : "Mark as closed"}
+            {done ? "Completed" : "Mark complete"}
           </Button>
         </div>
       </header>
+      <div className="section-jumps report-jumps" role="group" aria-label="Report sections">
+        <JumpButton target="report-weight">Yearly weight</JumpButton>
+        <JumpButton target="report-breakdown">Topic matrix</JumpButton>
+        <JumpButton target="report-topics">Questions</JumpButton>
+      </div>
 
       {report.unlabelled ? (
         <Notice tone="caution" icon={<AlertIcon size={15} />} title="This chapter is not labelled yet.">
@@ -173,7 +168,7 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
         <Stat label="Peak year" value={peak ? peak.year : "—"} hint={peak ? peak.q + " questions" : "no questions"} />
       </div>
 
-      <Card>
+      <Card id="report-weight" tabIndex={-1}>
         <CardHead
           level={2}
           title="Questions per year"
@@ -255,7 +250,7 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
         </div>
       </Card>
 
-      <Card>
+      <Card id="report-breakdown" tabIndex={-1}>
         <CardHead
           level={2}
           title="Year × topic"
@@ -276,11 +271,10 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
         <TopicMatrix years={years} topics={report.topics} matrix={report.matrix} metric={metric} />
       </Card>
 
-      <div className="topic-detail-head">
+      <div className="topic-detail-head" id="report-topics" tabIndex={-1}>
         <h2>Topic by topic</h2>
         <p>
-          Each topic with its own sub-topics and a real question from the archive, trimmed to the point
-          where it stops being useful.
+          Expand a topic to see its subtopics and available past-paper questions.
         </p>
       </div>
 

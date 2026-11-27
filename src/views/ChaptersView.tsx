@@ -10,6 +10,7 @@ import {
   SUBJECT_LABEL,
   TOTAL_ANALYSED,
   chapterHref,
+  isSubjectKey,
   matchesQuery,
   priorityOf,
   recentRate,
@@ -18,7 +19,6 @@ import {
   yearSeries,
   type ChapterReport,
   type Prio,
-  type SubjectKey,
 } from "../lib/reports";
 import { groupByUnit, readingOrder, scopeLine, sortChapters } from "../lib/syllabus";
 import { navigate } from "../lib/hooks";
@@ -30,27 +30,25 @@ import {
   ChevronRightIcon,
   ResetIcon,
   SearchIcon,
-  SortIcon,
 } from "../components/icons";
-import { Button, Card, Chip, EmptyState, PageHead, Segmented, SearchInput } from "../components/ui";
+import { Button, Card, Chip, EmptyState, PageHead, Segmented, SearchInput, Select } from "../components/ui";
 import type { ViewProps } from "../App";
 
 type Filter = "A" | Prio;
 
 const ORDER_LABEL: Record<Order, string> = {
-  sequence: "Read in order",
-  weight: "By weight",
+  sequence: "Study order",
+  weight: "Recent weight",
   unit: "By unit",
   name: "A–Z",
 };
 type Order = "sequence" | "weight" | "unit" | "name";
 
-export function ChaptersView({ progress }: ViewProps) {
-  const [subject, setSubject] = useState<SubjectKey>("physics");
+export function ChaptersView({ arg, progress }: ViewProps) {
+  const subject = isSubjectKey(arg) ? arg : "physics";
   const [filter, setFilter] = useState<Filter>("A");
   const [order, setOrder] = useState<Order>("sequence");
   const [query, setQuery] = useState("");
-  const [armed, setArmed] = useState(false);
 
   const all = useMemo(() => rowsForSubject(subject), [subject]);
 
@@ -83,7 +81,7 @@ export function ChaptersView({ progress }: ViewProps) {
 
   const done = progress.doneIn(subject);
   const total = progress.totalIn(subject);
-  const percent = total ? Math.round((done / total) * 100) : 0;
+  const nextChapter = sequence.find((report) => !progress.isDone(report.id));
   const queried = query.trim().length > 0;
 
   /* Sequence and unit order both read as headed blocks — that is the whole
@@ -108,8 +106,42 @@ export function ChaptersView({ progress }: ViewProps) {
             {TOTAL_ANALYSED === 1 ? "" : "s"} from {FIRST_YEAR}–{LAST_YEAR}
           </>
         }
-        title="Every chapter, ranked by what actually gets asked"
-        lede="Each chapter is a report built from every JEE Main and AIEEE question in it — read one by one, tagged by topic, then counted. Open a chapter to see how its weight moved, which topics carry it, and what a question from it looks like."
+        title="Chapter library"
+        lede="Plan your JEE Main revision with chapter weightage, topic breakdowns and examples from past papers."
+        actions={
+          <section className="study-progress" aria-label={SUBJECT_LABEL[subject] + " progress"}>
+            <div className="study-progress-head">
+              <h2>{SUBJECT_LABEL[subject]} progress</h2>
+              <Button
+                variant="quiet"
+                size="sm"
+                icon={<ResetIcon size={14} />}
+                aria-label={"Reset " + SUBJECT_LABEL[subject] + " progress"}
+                disabled={done === 0}
+                onClick={() => {
+                  if (window.confirm("Clear all completed chapters for " + SUBJECT_LABEL[subject] + "?")) {
+                    progress.reset(subject);
+                  }
+                }}
+              >
+                Reset
+              </Button>
+            </div>
+            <div className="study-progress-meter">
+              <progress aria-label="Chapters completed" value={done} max={total} />
+              <span className="num" aria-live="polite">{done}/{total} done</span>
+            </div>
+            {nextChapter ? (
+              <a className="study-next" href={chapterHref(nextChapter.id)}>
+                <span>{done ? "Up next" : "Start with"}</span>
+                <strong>{nextChapter.chapter}</strong>
+                <ArrowRightIcon size={15} />
+              </a>
+            ) : (
+              <p className="study-next"><CheckIcon size={15} /> All chapters completed</p>
+            )}
+          </section>
+        }
       />
 
       <Card flush className="lib">
@@ -117,58 +149,28 @@ export function ChaptersView({ progress }: ViewProps) {
           <Segmented
             label="Subject"
             value={subject}
-            onChange={setSubject}
+            onChange={(value) => {
+              if (value !== subject) navigate("#syllabus/" + value);
+            }}
             options={SUBJECT_KEYS.map((s) => ({
               value: s,
               label: SUBJECT_LABEL[s],
               count: progress.bySubject[s] + "/" + progress.totalIn(s),
             }))}
           />
-          <div className="lib-actions">
-            <Button
-              variant="quiet"
-              size="sm"
-              pressed={order !== "sequence"}
-              icon={<SortIcon size={14} />}
-              onClick={() =>
-                setOrder(
-                  order === "sequence"
-                    ? "weight"
-                    : order === "weight"
-                      ? "unit"
-                      : order === "unit"
-                        ? "name"
-                        : "sequence",
-                )
-              }
-              title="Change the order this list reads in"
-            >
-              {ORDER_LABEL[order]}
-            </Button>
-            <Button
-              variant="quiet"
-              size="sm"
-              icon={<ResetIcon size={14} />}
-              onClick={() => {
-                if (!armed) {
-                  setArmed(true);
-                  window.setTimeout(() => setArmed(false), 2600);
-                  return;
-                }
-                setArmed(false);
-                progress.reset(subject);
-              }}
-            >
-              {armed ? "Tap again to clear" : "Reset"}
-            </Button>
-          </div>
+          <SearchInput
+            value={query}
+            onValueChange={setQuery}
+            label={"Search " + SUBJECT_LABEL[subject] + " chapters"}
+            placeholder="Search chapters or topics"
+          />
         </div>
 
         <div className="lib-sub">
           <div className="filter-chips" role="group" aria-label="Filter by priority">
             {(
               [
-                ["A", "All " + all.length],
+                ["A", "All priorities"],
                 ["H", "High"],
                 ["M", "Medium"],
                 ["L", "Low"],
@@ -180,40 +182,23 @@ export function ChaptersView({ progress }: ViewProps) {
             ))}
           </div>
 
-          <div className="lib-search">
-            <SearchInput
-              value={query}
-              onValueChange={setQuery}
-              label={"Search " + SUBJECT_LABEL[subject] + " chapters"}
-              placeholder="Chapter or topic…"
-            />
-          </div>
-
-          <div className="lib-progress">
-            <span className="num lib-progress-text" aria-live="polite">
-              {done} of {total} closed
-            </span>
-            <span className="meter" aria-hidden="true">
-              <i style={{ width: percent + "%" }} />
-            </span>
+          <div className="lib-order">
+            <label htmlFor="chapter-order">Sort by</label>
+            <Select id="chapter-order" value={order} onChange={(event) => setOrder(event.target.value as Order)}>
+              {(Object.keys(ORDER_LABEL) as Order[]).map((value) => (
+                <option key={value} value={value}>{ORDER_LABEL[value]}</option>
+              ))}
+            </Select>
           </div>
         </div>
 
-        {order === "sequence" ? (
-          <p className="lib-hint">
-            <b>Read in order.</b> The number is where the chapter sits in a study plan: each unit is
-            walked in the order it is taught, foundations before the chapters that reuse them. That
-            is not the same list as the weight ranking —{" "}
-            <button type="button" className="lib-hint-link" onClick={() => setOrder("weight")}>
-              switch to by weight
-            </button>{" "}
-            to see them purely as they score.
+        <div className="lib-summary">
+          <p role="status">
+            <span className="num">{shown.length}</span>{shown.length !== total ? <> of <span className="num">{total}</span></> : null}
+            {" "}{shown.length === 1 && shown.length === total ? "chapter" : "chapters"}
           </p>
-        ) : order === "unit" ? (
-          <p className="lib-hint">
-            <b>By unit.</b> Chapters sit under the unit the report files them in, in syllabus order.
-          </p>
-        ) : null}
+          <p>Weight based on {RECENT_YEARS[0]}–{RECENT_YEARS[RECENT_YEARS.length - 1]} papers</p>
+        </div>
 
         {shown.length ? (
           grouped ? (
@@ -250,7 +235,6 @@ export function ChaptersView({ progress }: ViewProps) {
                   report={report}
                   progress={progress}
                   sparkScale={sparkScale}
-                  position={order === "sequence" ? positions.get(report.id) : undefined}
                 />
               ))}
             </ol>
@@ -330,13 +314,13 @@ function ChapterRow({
 
   return (
     <li className="chapter" data-done={isDone || undefined}>
-      <label className="chapter-main">
+      <div className="chapter-main" data-sequenced={position != null || undefined}>
         {position != null ? (
           <span className="chapter-step num" aria-hidden="true">
             {position}
           </span>
         ) : null}
-        <span className="checkbox">
+        <label className="checkbox">
           <input
             type="checkbox"
             checked={isDone}
@@ -346,22 +330,13 @@ function ChapterRow({
           <span className="checkbox-box" aria-hidden="true">
             <CheckIcon size={11} />
           </span>
-        </span>
-        <span className="chapter-text">
-          <a
-            className="chapter-name"
-            href={chapterHref(report.id)}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-              e.preventDefault();
-              navigate(chapterHref(report.id));
-            }}
-          >
-            {report.chapter}
-          </a>
+        </label>
+        <a className="chapter-text" href={chapterHref(report.id)} aria-label={report.chapter}>
+          <span className="chapter-name">{report.chapter}</span>
           <span className="chapter-topics">{scopeLine(report)}</span>
-        </span>
-      </label>
+          <ChevronRightIcon size={15} className="chapter-open" />
+        </a>
+      </div>
 
       <span className="chapter-figures">
         <span className="chapter-spark" title={report.chapter + " questions per year"}>
@@ -380,18 +355,6 @@ function ChapterRow({
         {PRIO_LABEL[prio]}
       </span>
 
-      <a
-        className="chapter-open"
-        href={chapterHref(report.id)}
-        aria-label={"Open the report for " + report.chapter}
-        onClick={(e) => {
-          if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-          e.preventDefault();
-          navigate(chapterHref(report.id));
-        }}
-      >
-        <ChevronRightIcon size={15} />
-      </a>
     </li>
   );
 }

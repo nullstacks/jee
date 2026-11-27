@@ -130,9 +130,8 @@ export function usePredictState(hash: string): {
      Read once per mount and cleared, so it can never re-apply later. */
   const params = useMemo(() => {
     const parsed = parsePredictQuery(search);
-    if (search.includes("rank=")) return parsed;
     const carried = consumeRankHandoff();
-    return carried == null ? parsed : { ...parsed, rank: carried };
+    return search.includes("rank=") || carried == null ? parsed : { ...parsed, rank: carried };
   }, [search]);
 
   const update = useCallback(

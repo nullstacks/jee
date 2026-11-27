@@ -96,7 +96,8 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           onKeyDown={(e) => {
             const i = options.findIndex((x) => x.value === value);
-            const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1
+              : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
             if (!step) return;
             e.preventDefault();
             const next = options[(i + step + options.length) % options.length];
@@ -171,14 +172,18 @@ export function Card({
   className = "",
   as: Tag = "section",
   flush,
+  id,
+  tabIndex,
 }: {
   children: ReactNode;
   className?: string;
   as?: "section" | "div" | "article" | "aside";
   flush?: boolean;
+  id?: string;
+  tabIndex?: number;
 }) {
   return (
-    <Tag className={"card " + (flush ? "card-flush " : "") + className}>{children}</Tag>
+    <Tag id={id} tabIndex={tabIndex} className={"card " + (flush ? "card-flush " : "") + className}>{children}</Tag>
   );
 }
 
@@ -247,10 +252,12 @@ export function SearchInput({
   label: string;
   id?: string;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="search">
       <SearchIcon size={15} className="search-glyph" />
       <input
+        ref={inputRef}
         id={id}
         type="search"
         className="search-input"
@@ -267,7 +274,10 @@ export function SearchInput({
           type="button"
           className="search-clear"
           aria-label="Clear search"
-          onClick={() => onValueChange("")}
+          onClick={() => {
+            onValueChange("");
+            inputRef.current?.focus();
+          }}
         >
           <XIcon size={13} />
         </button>
@@ -384,6 +394,22 @@ export function PageHead({
       </div>
       {actions ? <div className="page-head-actions">{actions}</div> : null}
     </header>
+  );
+}
+
+export function JumpButton({ target, children }: { target: string; children: ReactNode }) {
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      onClick={() => {
+        const section = document.getElementById(target);
+        section?.focus({ preventScroll: true });
+        section?.scrollIntoView({ block: "start", behavior: "instant" });
+      }}
+    >
+      {children}
+    </Button>
   );
 }
 

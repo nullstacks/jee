@@ -82,6 +82,7 @@ export function Header({
                 key={key}
                 href={hash}
                 className="primarynav-item"
+                aria-label={label}
                 aria-current={isActive ? "page" : undefined}
                 onClick={(e) => {
                   if (e.metaKey || e.ctrlKey || e.shiftKey) return;

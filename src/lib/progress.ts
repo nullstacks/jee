@@ -57,7 +57,7 @@ function knownIds(): Set<string> {
 
 function read(key: string, fallback: DoneMap): DoneMap {
   const raw = readJSON<Record<string, unknown> | null>(key, null);
-  if (raw && typeof raw === "object" && Object.keys(raw).length) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const ids = knownIds();
     const out: DoneMap = {};
     for (const [k, v] of Object.entries(raw)) if (v && ids.has(k)) out[k] = true;

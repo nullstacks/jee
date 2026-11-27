@@ -18,7 +18,7 @@ import { fm } from "../lib/format";
 import { setPendingRank } from "../lib/handoff";
 import { navigate, useElementWidth } from "../lib/hooks";
 import { ArrowRightIcon, InfoIcon, RanksIcon } from "../components/icons";
-import { Button, Card, CardHead, PageHead, Segmented, TableScroll } from "../components/ui";
+import { Button, Card, CardHead, JumpButton, PageHead, Segmented, TableScroll } from "../components/ui";
 import { SeriesChart } from "../components/SeriesChart";
 import type { ViewProps } from "../App";
 
@@ -60,9 +60,10 @@ export function RanksView({ arg, progress, favourites }: ViewProps) {
   return (
     <div className="shell view view-ranks">
       <PageHead
-        eyebrow={<><RanksIcon size={13} /> Percentile → rank</>}
-        title="What your percentile is worth"
-        lede="Percentiles are computed across every candidate, so the same score gives a very different rank depending on which list you are ranked in. Pick your category; the numbers, the marks estimate and the chart all follow."
+        eyebrow={<><RanksIcon size={13} /> Based on 2026 data</>}
+        title="Percentile & cut-offs"
+        lede="Estimate your rank and marks, then compare JEE Advanced cut-offs by category."
+        actions={<JumpButton target="rank-reference">Reference tables</JumpButton>}
       />
 
       <PercentileInstrument
@@ -74,7 +75,7 @@ export function RanksView({ arg, progress, favourites }: ViewProps) {
         rank={rank}
       />
 
-      <nav className="section-tabs" aria-label="Reference tables">
+      <nav className="section-tabs" id="rank-reference" tabIndex={-1} aria-label="Reference tables">
         {SECTIONS.map((s) => (
           <a
             key={s.value}
@@ -132,7 +133,7 @@ function PercentileInstrument({
       <div className="instrument-head">
         <div>
           <h2>Your percentile</h2>
-          <p>Drag the scale or type a value. Everything below is interpolated between published data points.</p>
+          <p>Type a percentile or adjust the slider.</p>
         </div>
         <div className="readout">
           <input
@@ -185,17 +186,12 @@ function PercentileInstrument({
           label="Category"
           value={category}
           onChange={onCategory}
+          layout="equal"
           options={CATEGORIES.map((c) => ({ value: c.key, label: c.short }))}
         />
       </div>
 
       <dl className="conversions">
-        <div>
-          <dt>
-            Marks needed<span>2026 · out of 300</span>
-          </dt>
-          <dd className="num">{conversion.marks}</dd>
-        </div>
         {category === "OPEN" ? (
           /* For General the category rank IS the Common Rank List rank, so
              printing both twice is noise. Show the CRL once and spend the
@@ -214,6 +210,12 @@ function PercentileInstrument({
             <dd className="num">{fm(rank)}</dd>
           </div>
         )}
+        <div>
+          <dt>
+            Estimated marks<span>2026 · out of 300</span>
+          </dt>
+          <dd className="num">{conversion.marks}</dd>
+        </div>
         {category === "OPEN" ? (
           <div>
             <dt>
@@ -300,8 +302,7 @@ function AllCategoriesSection({
     <section className="section-block">
       <h2>Rank in every category, at {percentile.toFixed(2)} percentile</h2>
       <p className="section-lede">
-        One percentile, five merit lists. A percentile is computed across every candidate, so it
-        stays the same whoever you are — the rank it buys does not.
+        Select a category to use its rank in the calculator.
       </p>
 
       <Card flush>
@@ -322,19 +323,17 @@ function AllCategoriesSection({
                 <tr
                   key={meta.key}
                   data-active={meta.key === category || undefined}
-                  data-pick
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={meta.key === category}
-                  onClick={() => onCategory(meta.key)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onCategory(meta.key);
-                    }
-                  }}
                 >
-                  <th scope="row">{meta.label}</th>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      className="category-pick"
+                      aria-pressed={meta.key === category}
+                      onClick={() => onCategory(meta.key)}
+                    >
+                      {meta.label}
+                    </button>
+                  </th>
                   <td className="num">{fm(rank)}</td>
                   <td className="num">{meta.cutoff.toFixed(2)}</td>
                   <td className="col-clears">

@@ -289,13 +289,37 @@ html[data-theme="light"] .view-ranks .instrument {
   background-repeat: no-repeat;
 }
 
-.view-predict .stat-value,
-.view-ranks .conversions .num {
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 3.25rem);
+.view-predict .stat-value {
+  font-size: clamp(1.35rem, 1rem + 2vw, 3rem);
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1;
   color: var(--fg);
+}
+
+.view-ranks .conversions dd {
+  font-size: clamp(1rem, 3.4cqi, 3rem);
+  font-weight: 600;
+}
+
+.view-ranks .conversions .key {
+  background: var(--accent-soft);
+}
+
+.view-ranks .page-head-actions {
+  align-self: flex-end;
+}
+
+@media (max-width: 760px) {
+  .view-ranks .conversions dd {
+    font-size: clamp(1rem, 6.5cqi, 2.75rem);
+  }
+}
+
+@media (max-width: 640px) {
+  .view-ranks .page-head-actions {
+    align-self: flex-start;
+  }
 }
 
 /* ─────────────── Clears? column ───────────────

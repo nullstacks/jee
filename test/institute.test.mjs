@@ -28,6 +28,14 @@ test("buildInstituteSeries gaps a branch that did not exist in a year", () => {
   assert.deepEqual(series.find(s => s.label === "AI").points, [null, 300]);
 });
 
+test("same-round comparisons keep missing years and leave missing opening ranks blank", () => {
+  const years = [2023, 2024, 2025, 2026];
+  const rows = [row({ year: 2025, round: 6, op: 0 }), row({ year: 2023, round: 6, op: 100 })];
+  const result = buildInstituteSeries(rows, { round: 6, metric: "op", years });
+  assert.deepEqual(result.years, years);
+  assert.deepEqual(result.series[0].points, [100, null, null, null]);
+});
+
 test("seriesToPoints places a missing year at that year's x, not at an index", () => {
   const pts = seriesToPoints([2020, 2024, 2026], [100, null, 50], 1000);
   assert.equal(pts.length, 3);

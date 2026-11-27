@@ -54,25 +54,16 @@ export function InstitutesView({ favourites }: ViewProps) {
       <PageHead
         eyebrow={<><BuildingIcon size={13} /> {INSTITUTE_COUNT} institutes · {YEARS_DESC.length} years</>}
         title="Institutes"
-        lede="Pin the institutes you are actually chasing, then open one to see how its cut-offs have moved since 2020."
+        lede="Find an institute, compare its JoSAA cut-offs, or pin it for later."
       />
 
-      <section className="pinned" aria-labelledby="pinned-heading">
-        <div className="pinned-head">
-          <h2 id="pinned-heading">
-            Pinned
-            {pinned.length > 0 ? <span className="pinned-count">{pinned.length}</span> : null}
-          </h2>
-          <span className="pinned-meta">
-            {pinned.length
-              ? favourites.full
-                ? "At the " + favourites.cap + " pin limit"
-                : (favourites.cap - pinned.length) + " of " + favourites.cap + " slots free"
-              : "Star an institute from any list or from a predictor result"}
-          </span>
-        </div>
+      {pinned.length > 0 ? (
+        <section className="pinned" aria-labelledby="pinned-heading">
+          <div className="pinned-head">
+            <h2 id="pinned-heading">Pinned institutes</h2>
+            <span className="pinned-meta">{pinned.length} of {favourites.cap} saved</span>
+          </div>
 
-        {pinned.length ? (
           <ul className="pinned-grid">
             {(pinned as NonNullable<(typeof pinned)[number]>[]).map((inst) => {
               const { best, year } = instBest(inst);
@@ -103,53 +94,49 @@ export function InstitutesView({ favourites }: ViewProps) {
               );
             })}
           </ul>
-        ) : (
-          <div className="pinned-empty">
-            <StarIcon size={16} />
-            <span>Nothing pinned yet. Tap the star beside any institute — up to {favourites.cap}.</span>
-          </div>
-        )}
-      </section>
-
-      <div className="inst-toolbar">
-        <div className="inst-search">
-          <SearchInput
-            label="Find an institute"
-            placeholder="bombay, trichy, iiit…"
-            value={query}
-            onValueChange={setQuery}
-          />
-        </div>
-        <div className="filter-chips" role="group" aria-label="Filter by institute type">
-          {TYPES.map((t, i) => (
-            <Chip key={t} pressed={types.has(i)} onClick={() => toggleType(i)}>
-              {t}
-            </Chip>
-          ))}
-        </div>
-        {(query || types.size < 4) && (
-          <Button
-            variant="quiet"
-            size="sm"
-            icon={<XIcon size={13} />}
-            onClick={() => {
-              setQuery("");
-              setTypes(new Set([0, 1, 2, 3]));
-            }}
-          >
-            Clear
-          </Button>
-        )}
-      </div>
+        </section>
+      ) : null}
 
       <Card flush className="inst-list-card">
+        <div className="inst-toolbar">
+          <div className="inst-search">
+            <SearchInput
+              label="Find an institute"
+              placeholder="bombay, trichy, iiit…"
+              value={query}
+              onValueChange={setQuery}
+            />
+          </div>
+          <div className="filter-chips" role="group" aria-label="Filter by institute type">
+            {TYPES.map((t, i) => (
+              <Chip key={t} pressed={types.has(i)} onClick={() => toggleType(i)}>
+                {t}
+              </Chip>
+            ))}
+          </div>
+          {(query || types.size < 4) && (
+            <Button
+              variant="quiet"
+              size="sm"
+              icon={<XIcon size={13} />}
+              onClick={() => {
+                setQuery("");
+                setTypes(new Set([0, 1, 2, 3]));
+              }}
+            >
+              Clear
+            </Button>
+          )}
+        </div>
         <div className="inst-list-head">
-          <span>
+          <span role="status">
             {filtered.length} of {INSTITUTE_COUNT} institutes
           </span>
-          <span className="inst-list-range">
-            {YEARS_DESC[YEARS_DESC.length - 1]}–{YEARS_DESC[0]}
-          </span>
+          {pinned.length === 0 ? (
+            <span className="pin-hint"><StarIcon size={13} /> Star an institute to pin it</span>
+          ) : (
+            <span className="inst-list-range">{YEARS_DESC[YEARS_DESC.length - 1]}–{YEARS_DESC[0]}</span>
+          )}
         </div>
 
         {filtered.length ? (
