@@ -492,6 +492,7 @@ const ROUTE_ALIAS: Record<string, string> = {
   rank: "ranks", ranks: "ranks",
   /* One chapter's PYQ report: #report/physics/electrostatics */
   report: "report", reports: "report",
+  analysis: "analysis",
 };
 export const DEFAULT_VIEW = "syllabus";
 

@@ -1,6 +1,6 @@
 import { navigate } from "../lib/hooks";
 import { sectionForView, tabItems, type Section } from "../lib/nav";
-import { BookIcon, BuildingIcon, TargetIcon, RanksIcon } from "./icons";
+import { BookIcon, ChartIcon, BuildingIcon, TargetIcon, RanksIcon } from "./icons";
 import type { NavState } from "./Header";
 
 /* Labels and hashes come from NAV_ITEMS; the tab bar only supplies the wider
@@ -10,13 +10,14 @@ const ICONS: Record<Section, typeof TargetIcon> = {
   institutes: BuildingIcon,
   ranks: RanksIcon,
   syllabus: BookIcon,
+  analysis: ChartIcon,
 };
 
 const ITEMS = tabItems().map((item) => ({ ...item, Icon: ICONS[item.key] }));
 
 const activeKey = sectionForView;
 
-/* Below 760px the four sections move to a thumb-reachable bar at the bottom
+/* Below 760px the five sections move to a thumb-reachable bar at the bottom
    of the viewport, where a phone user's thumb already is. The desktop
    header nav is hidden at that breakpoint, so the two never compete. */
 export function TabBar({ nav, pinnedCount }: { nav: NavState; pinnedCount: number }) {

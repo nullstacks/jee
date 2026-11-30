@@ -3,6 +3,7 @@ import { NAV_ITEMS, sectionForView, type Section } from "../lib/nav";
 import type { Theme } from "../lib/theme";
 import {
   BookIcon,
+  ChartIcon,
   BrandMark,
   BuildingIcon,
   MoonIcon,
@@ -25,6 +26,7 @@ const ICONS: Record<Section, typeof TargetIcon> = {
   institutes: BuildingIcon,
   ranks: RanksIcon,
   syllabus: BookIcon,
+  analysis: ChartIcon,
 };
 
 const PRIMARY = NAV_ITEMS.map((item) => ({ ...item, Icon: ICONS[item.key] }));
@@ -64,7 +66,7 @@ export function Header({
           <BrandMark size={30} className="brand-mark" />
           <span className="brand-text">
             <span className="brand-title">JEE 2027</span>
-            <span className="brand-sub">Chapters · ranks · cut-offs</span>
+            <span className="brand-sub">Study & admission planner</span>
           </span>
         </a>
 
