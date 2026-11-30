@@ -16,6 +16,7 @@ import { InstituteView } from "./views/InstituteView";
 import { RanksView } from "./views/RanksView";
 import { ChaptersView } from "./views/ChaptersView";
 import { ReportView } from "./views/ReportView";
+import { AnalysisView } from "./views/AnalysisView";
 
 export type ViewProps = {
   /** Everything after the view name in the hash, including any query string. */
@@ -79,6 +80,9 @@ export function App() {
       break;
     case "syllabus":
       body = <ChaptersView arg={route.arg} favourites={favourites} progress={progress} />;
+      break;
+    case "analysis":
+      body = <AnalysisView arg={route.arg} favourites={favourites} progress={progress} />;
       break;
     case "report":
       body = <ReportView arg={route.arg} favourites={favourites} progress={progress} />;

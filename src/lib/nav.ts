@@ -7,7 +7,7 @@
    drift, so it now has one home and the fallback is a test failure rather
    than a silent wrong answer. */
 
-export type Section = "predict" | "institutes" | "ranks" | "syllabus";
+export type Section = "predict" | "institutes" | "ranks" | "syllabus" | "analysis";
 
 /* Every route name parseRoute can produce, mapped to its owning section. */
 const SECTION_BY_VIEW: Record<string, Section> = {
@@ -19,6 +19,7 @@ const SECTION_BY_VIEW: Record<string, Section> = {
   syllabus: "syllabus",
   /* A chapter report is a child of the chapter list, not a peer section. */
   report: "syllabus",
+  analysis: "analysis",
   /* parseRoute normalises the hash to this canonical name. */
   "": "syllabus",
 };
@@ -45,6 +46,7 @@ export const NAV_ITEMS: { key: Section; label: string; hash: string }[] = [
   { key: "institutes", label: "Institutes", hash: "#institutes" },
   { key: "ranks", label: "Cut-offs", hash: "#ranks/all" },
   { key: "syllabus", label: "Chapters", hash: "#syllabus" },
+  { key: "analysis", label: "Analysis", hash: "#analysis" },
 ];
 
 /* The label each section wears in the phone tab bar, where there is no room
@@ -54,6 +56,7 @@ const TAB_LABEL: Record<Section, string> = {
   institutes: "Institutes",
   ranks: "Cut-offs",
   syllabus: "Chapters",
+  analysis: "Analysis",
 };
 
 export function tabItems() {
