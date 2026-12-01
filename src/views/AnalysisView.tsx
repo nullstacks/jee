@@ -1,11 +1,19 @@
 import { useState } from "react";
 import type { ViewProps } from "../App";
-import { ANALYSIS, ANALYSIS_SUBJECTS, YEARS, analysisSubject, filterPresence, type PresenceSort } from "../lib/analysis";
+import { ANALYSIS, ANALYSIS_SUBJECTS, YEARS, analysisSubject, branchOf, filterPresence, type AnalysisSubject, type ChemistryBranch, type PresenceSort } from "../lib/analysis";
 import { ChartIcon, ArrowRightIcon, SearchIcon } from "../components/icons";
 import { navigate } from "../lib/hooks";
 import "./analysis.css";
 
 const pct = (value: number) => value + "%";
+/* Chemistry's three strands, worn as a tag on each target chapter so a reader
+   can see at a glance whether the list they are revising is physical,
+   inorganic or organic. Colour and letter come from the branch itself; the
+   word is always spelled out so the tag never relies on colour alone. */
+function BranchTag({ subject, branch }: { subject: AnalysisSubject; branch: ChemistryBranch }) {
+  if (subject !== "chemistry") return null;
+  return <span className="analysis-branch" data-branch={branch}>{branch}</span>;
+}
 function Heat({ value }: { value: number }) {
   return <span className="analysis-heat num" data-level={value >= 90 ? "high" : value >= 75 ? "mid" : "low"}>{pct(value)}</span>;
 }
@@ -41,8 +49,11 @@ export function AnalysisView({ arg }: ViewProps) {
       <div className="analysis-section-title"><div><p className="analysis-kicker">SUBJECT BREAKDOWN</p><h2>{current.label}</h2></div><a className="analysis-link" href={"#syllabus/" + subject}>Open chapter tracker <ArrowRightIcon size={15} /></a></div>
       <div className="analysis-layout">
         <section className="analysis-panel">
-          <div className="analysis-panel-head"><h2>Target chapters</h2><p>Reported chapter combination for {current.marks}+ available marks.</p></div>
-          <ol className="analysis-target-list">{current.targets.map((chapter, index) => <li key={chapter}><span className="num">{String(index + 1).padStart(2,"0")}</span>{chapter}</li>)}</ol>
+          <div className="analysis-panel-head"><h2>Target chapters</h2><p>Reported chapter combination for {current.marks}+ available marks{subject === "chemistry" ? ", labelled by branch" : ""}.</p></div>
+          <ol className="analysis-target-list">{current.targets.map((chapter, index) => {
+            const branch = branchOf(subject, chapter);
+            return <li key={chapter}><span className="num">{String(index + 1).padStart(2,"0")}</span><span className="analysis-target-name">{chapter}</span>{branch && <BranchTag subject={subject} branch={branch} />}</li>;
+          })}</ol>
         </section>
         <div className="analysis-detail">
           <section className="analysis-panel">

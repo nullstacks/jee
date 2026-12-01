@@ -32,9 +32,18 @@
 .analysis-panel-head h2 { font-size:var(--text-lg); }
 .analysis-panel-head p { margin-top:5px; color:var(--fg-muted); font-size:var(--text-sm); }
 .analysis-target-list { padding:var(--s-2) var(--s-5) var(--s-3); }
-.analysis-target-list li { display:flex; align-items:baseline; gap:var(--s-3); padding:10px 0; border-bottom:1px solid var(--line-soft); font-weight:500; }
+.analysis-target-list li { display:flex; align-items:center; gap:var(--s-3); padding:10px 0; border-bottom:1px solid var(--line-soft); font-weight:500; }
+.analysis-target-name { flex:1 1 auto; min-width:0; }
+/* Chemistry's three strands. The tag carries the word, so the colour is only
+   reinforcement - the list still reads in greyscale or to a colour-blind
+   reader. Tints are mixed from the chart series so light and dark both work. */
+.analysis-branch { flex-shrink:0; display:inline-flex; align-items:center; gap:5px; padding:3px 9px 3px 7px; border-radius:var(--r-pill); border:1px solid transparent; font-size:var(--text-2xs); font-weight:650; letter-spacing:.02em; line-height:1.4; white-space:nowrap; }
+.analysis-branch::before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor; }
+.analysis-branch[data-branch="Physical"] { color:var(--c1); background:color-mix(in srgb, var(--c1) 11%, transparent); border-color:color-mix(in srgb, var(--c1) 24%, transparent); }
+.analysis-branch[data-branch="Inorganic"] { color:var(--c3); background:color-mix(in srgb, var(--c3) 11%, transparent); border-color:color-mix(in srgb, var(--c3) 24%, transparent); }
+.analysis-branch[data-branch="Organic"] { color:var(--c2); background:color-mix(in srgb, var(--c2) 11%, transparent); border-color:color-mix(in srgb, var(--c2) 24%, transparent); }
 .analysis-target-list li:last-child { border-bottom:0; }
-.analysis-target-list li span,.analysis-rank { color:var(--fg-subtle); font-size:var(--text-xs); flex-shrink:0; }
+.analysis-target-list li > .num,.analysis-rank { color:var(--fg-subtle); font-size:var(--text-xs); flex-shrink:0; }
 .analysis-year-list { padding:var(--s-4) var(--s-5); display:grid; gap:var(--s-3); }
 .analysis-year { display:grid; grid-template-columns:62px minmax(0,1fr) 58px; gap:var(--s-3); align-items:center; font-size:var(--text-sm); }
 .analysis-year b { text-align:right; }

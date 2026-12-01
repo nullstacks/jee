@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ANALYSIS, ANALYSIS_SUBJECTS, analysisSubject, filterPresence } from "../src/lib/analysis.ts";
+import { ANALYSIS, ANALYSIS_SUBJECTS, analysisSubject, branchOf, filterPresence } from "../src/lib/analysis.ts";
 import { parseRoute } from "../src/core.ts";
 import { sectionForView, tabItems } from "../src/lib/nav.ts";
 test("analysis routes and navigation", () => {
@@ -23,6 +23,17 @@ test("report counts and ranges", () => {
   assert.equal(ANALYSIS.physics.shifts.reduce((n,[met]) => n+met,0),55);
   assert.equal(ANALYSIS.chemistry.shifts.reduce((n,[met]) => n+met,0),47);
   assert.equal(ANALYSIS.mathematics.shifts,undefined);
+});
+test("every chemistry target carries a branch, nothing else does", () => {
+  const branches = ANALYSIS.chemistry.targets.map((chapter) => branchOf("chemistry", chapter));
+  assert.deepEqual(branches.filter(Boolean).length, ANALYSIS.chemistry.targets.length);
+  assert.deepEqual([...new Set(branches)].sort(), ["Inorganic", "Organic", "Physical"]);
+  assert.equal(branchOf("chemistry", "Coordination Compounds"), "Inorganic");
+  assert.equal(branchOf("chemistry", "Hydrocarbons"), "Organic");
+  assert.equal(branchOf("chemistry", "Structure of Atom"), "Physical");
+  for (const subject of ["physics", "mathematics"]) {
+    for (const chapter of ANALYSIS[subject].targets) assert.equal(branchOf(subject, chapter), undefined);
+  }
 });
 test("search, threshold and sorting", () => {
   assert.equal(filterPresence("physics"," ray optics ","combined",90)[0].chapter,"Ray Optics");

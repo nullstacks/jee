@@ -1,7 +1,45 @@
 // Source: supplied JEE Main 2027 — MathonGo Analysis Report (58 shifts, 2024–2026).
 // Values are transcribed, including rounding. Presence is not marks or weightage.
+import { REPORTS } from "./reports.ts";
+
 export const YEARS = [2024, 2025, 2026] as const;
+
+/* Chemistry splits into three strands, and a revision list is far easier to
+   act on when each target says which one it belongs to. The strand is not
+   retyped by hand: it is read from the unit the chapter report declares, so a
+   target and its own report page can never disagree.
+
+   Names are matched loosely because the analysis report and the PYQ archive
+   word the same chapter differently ("Some Basic Concepts (Mole Concept)" vs
+   "Some Basic Concepts of Chemistry", "Aldehydes & Ketones" vs "Aldehydes,
+   Ketones and Carboxylic Acids"). Parentheticals are dropped, then an exact
+   match is tried, then a prefix match. A target neither finds stays
+   unlabelled rather than guessed at. Only chemistry is mapped: the other
+   subjects' units are strands of a different kind, not these. */
+const BRANCH_LABEL: Record<string, ChemistryBranch> = {
+  "physical chemistry": "Physical",
+  "inorganic chemistry": "Inorganic",
+  "organic chemistry": "Organic",
+};
+const SQUASH = (name: string) =>
+  name.toLowerCase().replace(/&/g, "and").replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
+const ALIAS: Record<string, string> = {
+  generalorganicchemistry: "basics of organic chemistry",
+  aldehydesandketones: "aldehydes, ketones and carboxylic acids",
+  periodicityofproperties: "periodic table and periodicity",
+  thermodynamics: "thermodynamics",
+};
+const CHEM_UNITS = REPORTS.filter((r) => r.subject === "chemistry").map((r) => ({ key: SQUASH(r.chapter), unit: r.unit }));
+function chemistryBranch(chapter: string): ChemistryBranch | undefined {
+  const wanted = SQUASH(ALIAS[SQUASH(chapter)] ?? chapter);
+  const hit = CHEM_UNITS.find((r) => r.key === wanted) ?? CHEM_UNITS.find((r) => r.key.startsWith(wanted));
+  return hit ? BRANCH_LABEL[hit.unit.toLowerCase()] : undefined;
+}
+export function branchOf(subject: AnalysisSubject, chapter: string): ChemistryBranch | undefined {
+  return subject === "chemistry" ? chemistryBranch(chapter) : undefined;
+}
 export type AnalysisSubject = "physics" | "chemistry" | "mathematics";
+export type ChemistryBranch = "Physical" | "Inorganic" | "Organic";
 export type Presence = { rank: number; chapter: string; yearly: [number, number, number]; combined: number };
 type SubjectAnalysis = { label: string; marks: number; coverage: number; average?: number; shifts?: [number, number][]; targets: string[]; presence: Presence[] };
 function rows(source: string): Presence[] {
