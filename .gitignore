@@ -18,3 +18,6 @@ skills-lock.json
 # OS noise
 .DS_Store
 Thumbs.db
+
+# raw scraped panels (9.5 MB) — rebuild with tools/scrape/fetch_weightage.py
+raw_wt/

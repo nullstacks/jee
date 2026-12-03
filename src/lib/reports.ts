@@ -8,6 +8,7 @@
    never disagree.
    ═══════════════════════════════════════════════════════════════════ */
 import { REPORT_DATA } from "../reports.generated.js";
+import { marksShare, weightOf } from "./weightage.ts";
 
 export type SubjectKey = "physics" | "chemistry" | "mathematics";
 
@@ -208,16 +209,49 @@ const SUBJECT_RECENT_TOTAL: Record<SubjectKey, number> = (() => {
 
 export const PRIO_CUT: Record<"H" | "M", number> = { H: 4.5, M: 1.5 };
 
+/* Share of a subject's recent questions, per subject, so a chapter the
+   published weightage does not cover is still judged against its own subject
+   instead of a single global scale. */
 export function recentShare(r: ChapterReport): number {
   const total = SUBJECT_RECENT_TOTAL[r.subject];
   return total ? (recentQuestions(r) / total) * 100 : 0;
 }
 
+/* Priority bands.
+
+   Where NextNotebook publishes a weightage for the chapter, that decides the
+   band: it counts every paper from 2016 to 2026 and is the number the reader
+   will see on nextnotebook.com, so a chapter must not be "High" here and
+   sixth in its subject there. Chapters NextNotebook has dropped from the
+   syllabus fall back to the archive's own recent-share rule, which is why
+   p-Block and friends still get a band instead of vanishing. */
 export function priorityOf(r: ChapterReport): Prio {
-  const share = recentShare(r);
-  if (share >= PRIO_CUT.H) return "H";
-  if (share >= PRIO_CUT.M) return "M";
+  /* The band comes from the published marks share when that figure is worth
+     quoting. Two cases fall back to the archive's own recent share:
+
+       * a chapter NextNotebook has dropped from the syllabus (p-Block, Solid
+         State) — no figure exists at all;
+       * a derived sliver, under one mark a paper. Vector Algebra is filed
+         inside Motion in a Plane there and works out to 0.4 marks; printing
+         "Low, 0.4 marks" beside a chapter with 37 real questions reads as a
+         measured fact when it is an artefact of how NN groups topics. */
+  const wt = weightOf(r.id);
+  const share = wt && wt.marksPerPaper >= 1 ? marksShare(r.id) : 0;
+  if (share > 0) {
+    if (share >= PRIO_CUT.H) return "H";
+    if (share >= PRIO_CUT.M) return "M";
+    return "L";
+  }
+  const legacy = recentShare(r);
+  if (legacy >= PRIO_CUT.H) return "H";
+  if (legacy >= PRIO_CUT.M) return "M";
   return "L";
+}
+
+/* True when this chapter carries a published marks figure worth printing. */
+export function hasPublishedWeight(id: string): boolean {
+  const wt = weightOf(id);
+  return !!wt && wt.marksPerPaper >= 1;
 }
 
 /* ─────────────── grouping ─────────────── */
