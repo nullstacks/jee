@@ -10,7 +10,6 @@ import {
   SUBJECT_LABEL,
   TOTAL_ANALYSED,
   chapterHref,
-  hasPublishedWeight,
   isSubjectKey,
   matchesQuery,
   priorityOf,
@@ -22,7 +21,6 @@ import {
   type Prio,
 } from "../lib/reports";
 import { groupByUnit, readingOrder, scopeLine, sortChapters } from "../lib/syllabus";
-import { marksShare, weightOf } from "../lib/weightage";
 import { navigate } from "../lib/hooks";
 import { ChapterSpark } from "../components/ReportCharts";
 import {
@@ -313,8 +311,6 @@ function ChapterRow({
   const isDone = progress.isDone(report.id);
   const prio = priorityOf(report);
   const rate = recentRate(report);
-  const wt = weightOf(report.id);
-  const nnShare = marksShare(report.id);
 
   return (
     <li className="chapter" data-done={isDone || undefined}>
@@ -343,17 +339,6 @@ function ChapterRow({
       </div>
 
       <span className="chapter-figures">
-        {wt && hasPublishedWeight(report.id) ? (
-          /* Published weight first, archive rate second: a reader comparing
-             this page to NextNotebook sees the same number in the same place.
-             Partial mappings are hidden here and on the priority badge: a
-             derived sliver printed as "0.4 marks" reads as fact when it is
-             really NextNotebook filing those questions under another chapter. */
-          <span className="chapter-marks" title={wt.marksPerPaper.toFixed(1) + " marks a paper, published weightage"}>
-            <b className="num">{wt.marksPerPaper.toFixed(1)}</b>
-            <span className="chapter-marks-unit">marks</span>
-          </span>
-        ) : null}
         <span className="chapter-spark" title={report.chapter + " questions per year"}>
           <ChapterSpark series={yearSeries(report)} scale={sparkScale} />
         </span>
@@ -361,15 +346,8 @@ function ChapterRow({
           {rate.toFixed(1)}
           <span className="chapter-rate-unit">/yr</span>
         </span>
-        <span
-          className="chapter-share num"
-          title={
-            hasPublishedWeight(report.id)
-              ? nnShare.toFixed(1) + "% of a " + subjectPaperLabel(report.subject) + " paper"
-              : recentShare(report).toFixed(1) + "% of this subject's recent papers"
-          }
-        >
-          {hasPublishedWeight(report.id) ? nnShare.toFixed(1) : recentShare(report).toFixed(1)}%
+        <span className="chapter-share num" title={recentShare(report).toFixed(1) + "% of this subject's recent papers"}>
+          {recentShare(report).toFixed(1)}%
         </span>
       </span>
 
@@ -379,8 +357,4 @@ function ChapterRow({
 
     </li>
   );
-}
-
-function subjectPaperLabel(subject: string): string {
-  return subject === "physics" ? "Physics" : subject === "chemistry" ? "Chemistry" : "Mathematics";
 }

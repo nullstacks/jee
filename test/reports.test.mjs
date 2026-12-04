@@ -19,7 +19,6 @@ import {
   reportFromArg,
   yearSeries,
 } from "../src/lib/reports.ts";
-import { marksShare, weightOf } from "../src/lib/weightage.ts";
 
 /* Every number the site prints comes out of report/*.md through
    tools/build-reports.mjs. These tests are what keep the compiled data
@@ -119,35 +118,17 @@ test("an unknown chapter hash resolves to nothing, not to a wrong chapter", () =
 });
 
 test("priority bands cover every chapter and follow the published cuts", () => {
-  /* Priority is now taken from the published marks share wherever
-     NextNotebook has one, and only falls back to the archive's recent share
-     for chapters it has dropped from the syllabus. The band must track
-     whichever scale actually decided it, or the library prints "High" beside
-     a chapter the same page ranks twelfth. */
   const bands = { H: 0, M: 0, L: 0 };
-  let published = 0;
-  let archive = 0;
   for (const row of CHAPTER_ROWS) {
-    /* A chapter counts as "published" only when its derived figure is worth
-       quoting — at least one mark a paper. Below that, NextNotebook is filing
-       the questions under another chapter and the archive decides instead. */
-    const wt = weightOf(row.report.id);
-    const fromPublished = !!wt && wt.marksPerPaper >= 1;
-    const share = fromPublished ? marksShare(row.report.id) : recentShare(row.report);
+    const share = recentShare(row.report);
     const prio = priorityOf(row.report);
     bands[prio] += 1;
-    if (fromPublished) published += 1;
-    else archive += 1;
-    const scale = fromPublished ? "published" : "archive";
-    if (prio === "H") assert.ok(share >= PRIO_CUT.H, row.report.id + " high with " + share.toFixed(2) + "% (" + scale + ")");
-    if (prio === "M") assert.ok(share >= PRIO_CUT.M && share < PRIO_CUT.H, row.report.id + " medium with " + share.toFixed(2) + "% (" + scale + ")");
-    if (prio === "L") assert.ok(share < PRIO_CUT.M, row.report.id + " low with " + share.toFixed(2) + "% (" + scale + ")");
+    if (prio === "H") assert.ok(share >= PRIO_CUT.H, row.report.id + " high with " + share.toFixed(2) + "%");
+    if (prio === "M") assert.ok(share >= PRIO_CUT.M && share < PRIO_CUT.H, row.report.id + " medium");
+    if (prio === "L") assert.ok(share < PRIO_CUT.M, row.report.id + " low with " + share.toFixed(2) + "%");
   }
   /* A band nobody lands in means the thresholds have drifted off the data. */
   assert.ok(bands.H > 0 && bands.M > 0 && bands.L > 0, JSON.stringify(bands));
-  /* Both scales must be represented, or the fallback has silently died. */
-  assert.ok(published > 0, "no chapter uses the published weightage");
-  assert.ok(archive > 0, "no chapter falls back to the archive share");
 });
 
 test("recent rate counts only the last three seasons", () => {

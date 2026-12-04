@@ -5,7 +5,6 @@ import {
   RECENT_YEARS,
   SUBJECT_LABEL,
   askedEveryYear,
-  hasPublishedWeight,
   chapterHref,
   dominantTopic,
   lastAsked,
@@ -23,21 +22,6 @@ import {
 } from "../lib/reports";
 import { navigate, useElementWidth } from "../lib/hooks";
 import { ChapterSpark, TopicBars, TopicMatrix, YearBars } from "../components/ReportCharts";
-import { WtFacts, WtMixList, WtRecurringList, WtTopicList, WtYearBars } from "../components/WeightagePanels";
-import {
-  SOURCE_LABEL,
-  marksShare,
-  recentTrend,
-  sourceUrl,
-  subjectRank,
-  topicShareTotal,
-  weightOf,
-  wtHeadline,
-  wtMix,
-  wtRecurring,
-  wtTopics,
-  wtYears,
-} from "../lib/weightage";
 import {
   AlertIcon,
   ArrowRightIcon,
@@ -104,17 +88,6 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
   const numerical = numericalShare(report);
   const { prev, next } = neighbours(report);
 
-  /* ── published weightage (NextNotebook) ── */
-  const wt = weightOf(report.id);
-  const wtH = wtHeadline(report.id);
-  const wtTops = wtTopics(report.id);
-  const wtRec = wtRecurring(report.id);
-  const wtMx = wtMix(report.id);
-  const wtYrs = wtYears(report.id);
-  const trendWt = recentTrend(report.id);
-  const rank = subjectRank(report.id);
-  const nnShare = marksShare(report.id);
-
   const years = report.years.map((y) => y.year);
   const done = progress.isDone(report.id);
 
@@ -150,16 +123,6 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
             <span className="prio" data-prio={prio}>
               {PRIO_LABEL[prio]} priority
             </span>
-            {wt && hasPublishedWeight(report.id) ? (
-              <Badge tone="neutral" mono>
-                ≈{wt.marksPerPaper.toFixed(1)} marks a paper
-              </Badge>
-            ) : null}
-            {rank ? (
-              <Badge tone="neutral" mono>
-                {rank.at} of {rank.of} in {wt?.rankSubjectLabel ?? SUBJECT_LABEL[report.subject]}
-              </Badge>
-            ) : null}
             <Badge tone="neutral" mono>
               {recentShare(report).toFixed(1)}% of subject
             </Badge>
@@ -182,7 +145,6 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
         </div>
       </header>
       <div className="section-jumps report-jumps" role="group" aria-label="Report sections">
-        {wt ? <JumpButton target="report-published">Published weightage</JumpButton> : null}
         <JumpButton target="report-weight">Yearly weight</JumpButton>
         <JumpButton target="report-breakdown">Topic matrix</JumpButton>
         <JumpButton target="report-topics">Questions</JumpButton>
@@ -194,114 +156,6 @@ function ReportBody({ report, progress }: { report: ChapterReport; progress: Vie
           report itself says not to use these numbers — the year totals are real, the topic split is not.
         </Notice>
       ) : null}
-
-      {wt && wtH ? (
-        <Card id="report-published" tabIndex={-1} className="wt-card">
-          <CardHead
-            level={2}
-            title="Published weightage"
-            note="How often the exam actually asks this chapter, and what it spends its questions on. Scraped from NextNotebook’s JEE Main chapter panel, which counts every paper from 2016 to 2026."
-            trailing={
-              <a className="wt-source" href={sourceUrl(report.id) ?? "https://www.nextnotebook.com/jee-main/weightage"} target="_blank" rel="noreferrer noopener">
-                {SOURCE_LABEL}
-              </a>
-            }
-          />
-
-          <WtFacts
-            facts={[
-              {
-                label: "Marks a paper",
-                value: "≈" + wtH.marks.toFixed(1),
-                note: wt.partial ? "our slice of a chapter NN files whole" : "average across every paper",
-                tone: "accent",
-              },
-              {
-                label: "Papers that ask it",
-                value: wt.paperFrequency != null ? wt.paperFrequency + "%" : "—",
-                note: "of JEE Main papers since 2016",
-              },
-              {
-                label: "Rank in " + wt.rankSubjectLabel,
-                value: rank ? rank.at + " of " + rank.of : "—",
-                note: "by marks a paper",
-              },
-              {
-                label: "Recent, " + (trendWt?.window ?? "2024–26"),
-                value: trendWt ? trendWt.value.toFixed(1) : "—",
-                note: trendWt
-                  ? "a paper, " +
-                    (trendWt.direction === "flat"
-                      ? "flat on " + trendWt.prev.toFixed(1)
-                      : trendWt.direction === "up"
-                        ? "up from " + trendWt.prev.toFixed(1)
-                        : "down from " + trendWt.prev.toFixed(1))
-                  : undefined,
-              },
-            ]}
-          />
-
-          {wtTops.length ? (
-            <section className="wt-section" aria-labelledby="wt-topics-h">
-              <div className="wt-section-head">
-                <h3 id="wt-topics-h">Topics by weightage</h3>
-                <p>
-                  Each topic’s share of this chapter’s past-paper questions. Do the{" "}
-                  <span className="wt-tag">Most asked</span> ones first.
-                </p>
-              </div>
-              <WtTopicList topics={wtTops} total={Math.max(1, topicShareTotal(wtTops))} />
-            </section>
-          ) : null}
-
-          {wtRec.length ? (
-            <section className="wt-section" aria-labelledby="wt-recur-h">
-              <div className="wt-section-head">
-                <h3 id="wt-recur-h">Question types that keep coming back</h3>
-                <p>The same kind of question, asked again in different papers.</p>
-              </div>
-              <WtRecurringList items={wtRec} />
-            </section>
-          ) : null}
-
-          <div className="wt-split">
-            {wtMx.length ? (
-              <section className="wt-section" aria-labelledby="wt-mix-h">
-                <div className="wt-section-head">
-                  <h3 id="wt-mix-h">What the questions look like</h3>
-                </div>
-                <WtMixList mix={wtMx} total={wt.pastQuestions ?? null} />
-              </section>
-            ) : null}
-
-            {wtYrs.length ? (
-              <section className="wt-section" aria-labelledby="wt-years-h">
-                <div className="wt-section-head">
-                  <h3 id="wt-years-h">Year by year</h3>
-                  <p>Questions per paper, by year.</p>
-                </div>
-                <WtYearBars years={wtYrs} />
-              </section>
-            ) : null}
-          </div>
-
-          <p className="wt-fine">
-            Marks are the chapter’s past questions per paper at 4 marks a question; papers before 2017
-            count a little less than recent ones. Published weightage · {nnShare.toFixed(1)}% of a{" "}
-            {wt.rankSubjectLabel} paper
-            {wt.partial ? " (pro-rated: NextNotebook files this chapter inside a larger one)" : ""}.
-          </p>
-        </Card>
-      ) : (
-        <Notice
-          tone="caution"
-          icon={<AlertIcon size={15} />}
-          title="No published weightage for this chapter."
-        >
-          NextNotebook dropped this chapter when NCERT cut it from the JEE Main syllabus, so there is no
-          current weightage to quote. The archive numbers below are what the site measured from past papers.
-        </Notice>
-      )}
 
       <div className="stat-row report-stats">
         <Stat label="Questions since 2019" value={report.analysed.toLocaleString("en-IN")} hint={"of " + report.questionsInFile + " in the file"} />
